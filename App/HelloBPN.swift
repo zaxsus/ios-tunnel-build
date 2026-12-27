@@ -13,6 +13,7 @@ struct Root: View {
     @AppStorage("lan") private var lan = false
     @AppStorage("showIP") private var showIP = false
     @State private var tab = 0
+    @State private var preview = false
     @State private var importing = false
     @State private var search = ""
     @State private var editing: Server?
@@ -42,6 +43,7 @@ struct Root: View {
                 model.status = .connected
                 model.since = Date().addingTimeInterval(-1458)
                 model.busy = false
+                preview = true
                 tab = index
                 return
             }
@@ -125,7 +127,10 @@ struct Root: View {
                 Text(timerInterval: date...Date.distantFuture, countsDown: false, showsHours: true)
                     .monospacedDigit().multilineTextAlignment(.center).foregroundStyle(.secondary)
             } else { Text("00:00:00").monospacedDigit().foregroundStyle(.secondary) }
-            if showIP {
+            if preview {
+                Text("🇳🇱  203.0.113.42").font(.subheadline.monospacedDigit())
+                Text("До VPN  198.51.100.18").font(.caption2).foregroundStyle(.secondary)
+            } else if showIP {
                 AddressView(active: model.active, ready: !model.busy && (model.active || model.status == .disconnected || model.status == .invalid))
             }
             Spacer().frame(height: 5)
@@ -176,17 +181,17 @@ struct Root: View {
 
     private func heading(_ text: String) -> some View {
         Text(text).font(.footnote).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 16)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 5)
     }
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack { content() }.padding(.horizontal).frame(minHeight: 65)
+        HStack { content() }.padding(.horizontal).frame(minHeight: 49)
             .background(.white.opacity(0.05), in: .rect(cornerRadius: 21))
     }
     @ViewBuilder private var settings: some View {
         heading("Маршрутизация")
         line { Toggle(isOn: $lan) { Label("Локальная сеть напрямую", systemImage: "network") } }
         line { Toggle(isOn: $showIP) { Label("Показывать IP", systemImage: "globe") } }
-        Text("При включении проверки Cloudflare увидит ваш IP. Страна определяется приблизительно.").font(.caption).foregroundStyle(.secondary)
+        Text("Для проверки IP используется Cloudflare.").font(.caption).foregroundStyle(.secondary)
         heading("Подключение")
         line {
             Label("DNS", systemImage: "globe")

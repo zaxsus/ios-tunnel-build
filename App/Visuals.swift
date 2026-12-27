@@ -34,7 +34,7 @@ struct Wave: View {
     var body: some View {
         let animate = active && moving && !reduce
         ZStack {
-            RadialGradient(colors: [iris.opacity(0.27), .clear], center: .center, startRadius: 40, endRadius: 172)
+            RadialGradient(colors: [iris.opacity(0.23), .clear], center: .center, startRadius: 32, endRadius: 120)
             Canvas { context, size in
                 context.scaleBy(x: size.width / 360, y: size.height / 360)
                 let colors: [Color] = [.yellow, iris, .green, active ? ocean : iris]
