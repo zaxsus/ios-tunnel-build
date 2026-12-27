@@ -15,11 +15,11 @@ jobs:
           cache-dependency-path: Core/go.sum
       - run: brew install xcodegen
       - run: cd Core && go mod verify && go test ./...
-      - run: bash build.sh iphoneos
-      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/Device CODE_SIGNING_ALLOWED=NO build
       - run: bash build.sh iphonesimulator && bash capture.sh
       - uses: actions/upload-artifact@v4
         with:
           name: HelloBPN-Simulator
           path: Screens/*.png
           if-no-files-found: error
+      - run: bash build.sh iphoneos
+      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/Device CODE_SIGNING_ALLOWED=NO build

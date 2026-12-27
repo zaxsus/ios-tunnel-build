@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct Server: Identifiable, Codable, Hashable {
+struct Server: Identifiable, Codable {
     var id = UUID()
     var name: String
     var kind: String
