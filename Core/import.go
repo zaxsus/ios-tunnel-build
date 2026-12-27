@@ -290,7 +290,8 @@ func profile(s string) (p Profile) {
 		if validate(string(candidate)) != nil {
 			return
 		}
-		kind += " · Правила требуют проверки"
+		// Keep the full profile, including routing, for runtime validation.
+		// A custom routing profile can replace provider rules that need geo assets.
 	}
 	return Profile{name, kind, string(b)}
 }

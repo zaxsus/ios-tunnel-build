@@ -50,7 +50,6 @@ struct PlanCard: View {
                         do {
                             var batch = try await Batch.load(plan.source)
                             if plan.custom == true { batch.plan?.title = plan.title; batch.plan?.custom = true }
-                            guard batch.Skipped == 0 else { throw Issue.input }
                             try model.replace(batch)
                         } catch { model.error = (error as? Issue ?? .download).rawValue }
                     }

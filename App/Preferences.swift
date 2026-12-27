@@ -18,9 +18,8 @@ struct Preferences: View {
     @AppStorage("stats") private var stats = false
     @AppStorage("share") private var share = false
     @AppStorage("password") private var password = ""
-    @AppStorage("sendHWID") private var sendHWID = false
     @State private var reset: String?
-    @State private var feedback = false
+    @AppStorage("network") private var network = "any"
 
     var body: some View {
         NavigationStack {
@@ -47,8 +46,7 @@ struct Preferences: View {
                             LabeledContent("Система", value: "iOS " + UIDevice.current.systemVersion)
                             LabeledContent("Модель", value: Device.model)
                             Text(Device.hwid).textSelection(.enabled).font(.footnote.monospaced())
-                            Toggle("Передавать HWID при загрузке подписки", isOn: $sendHWID)
-                            Text("Провайдер получит идентификатор установки, модель и версию iOS.").font(.footnote)
+                            Text("При загрузке подписки провайдер получает HWID, модель и версию iOS.").font(.footnote)
                         }.navigationTitle("Устройство")
                     }
                     NavigationLink("Схемы URL") {
@@ -67,9 +65,9 @@ struct Preferences: View {
                     }
                     NavigationLink("О приложении") {
                         List {
-                            LabeledContent("HELLO BPN", value: "0.2.0")
+                            LabeledContent("HELLO BPN", value: "0.2.1")
                             LabeledContent("Xray-core", value: "26.12.22")
-                            Text("Приложение предоставляет только инструмент для прокси. Мы не собираем личные данные. При проверке IP адрес виден Cloudflare. Подписки и выбранные данные устройства передаются вашему провайдеру.")
+                            Text("Приложение предоставляет только инструмент для прокси. Мы не собираем личные данные. При проверке IP адрес виден Cloudflare. При загрузке подписки провайдер получает HWID, модель и версию iOS.")
                         }.navigationTitle("О приложении")
                     }
                     NavigationLink("Сброс") {
@@ -93,15 +91,18 @@ struct Preferences: View {
     var tunnel: some View {
         Form {
             Section {
-                NavigationLink("DNS по умолчанию") {
-                    Picker("DNS", selection: $dns) {
-                        ForEach(["1.1.1.1","9.9.9.9","8.8.8.8"], id: \.self) { Text($0) }
-                    }.pickerStyle(.inline)
+                NavigationLink("DNS · " + dns) { DNSInput(address: $dns) }
+                Toggle("Автоподключение VPN", isOn: $demand)
+                if demand {
+                    Picker("Сеть", selection: $network) {
+                        Text("Любая").tag("any")
+                        Text("Wi-Fi").tag("wifi")
+                        Text("Сотовая").tag("cellular")
+                    }
                 }
-                Toggle("On Demand · первое правило", isOn: $demand)
                 Toggle("Не отключать во сне", isOn: $keep)
                 Toggle("Анализ HTTP, TLS и QUIC", isOn: $sniff)
-            } footer: { Text("On Demand подключает VPN при появлении сети. Настройки применяются при следующем запуске.") }
+            } footer: { Text("On Demand запускает VPN по запросу сети. Включите и подключитесь один раз. Ручное отключение приостанавливает автоподключение.") }
             Section {
                 Stepper("Память · \(memory) МБ", value: $memory, in: 16...48, step: 4)
                 Stepper("Простой · \(idle) с", value: $idle, in: 30...1800, step: 30)
@@ -117,23 +118,21 @@ struct Preferences: View {
             Stepper("Кнопка · \(button) пт", value: $button, in: 81...151, step: 10)
             Toggle("Анимация кольца", isOn: $motion)
             Toggle("Тактильный отклик", isOn: $haptics)
-            Button("Проверить вибрацию") { feedback.toggle() }.disabled(!haptics)
-                .sensoryFeedback(.selection, trigger: feedback)
         }.navigationTitle("Оформление")
     }
 
     var sharing: some View {
         Form {
-            Toggle("SOCKS5 по локальной сети", isOn: $share).onChange(of: share) { _, enabled in
+            Toggle("HTTP и SOCKS5 по локальной сети", isOn: $share).onChange(of: share) { _, enabled in
                 if enabled && password.isEmpty { password = UUID().uuidString }
             }
             if share {
-                LabeledContent("Порт", value: "10808")
+                LANAddresses()
                 LabeledContent("Имя", value: "hello")
                 Text(password).textSelection(.enabled)
                 Button("Сменить пароль") { password = UUID().uuidString }
             }
-            Text("Укажите IP iPhone в настройках SOCKS5 второго устройства. Для точки доступа обычно это 172.20.10.1. Используйте доверенную сеть. Доступ зависит от iOS и сети. Изменения применятся при следующем подключении.")
+            Text("На втором устройстве укажите адрес iPhone, порт, имя и пароль. Подключитесь к VPN заново после изменения настроек.")
         }.navigationTitle("Доступ по LAN")
     }
 }

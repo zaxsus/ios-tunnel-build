@@ -12,8 +12,8 @@ settings:
     SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Build/$(PLATFORM_NAME)"
     OTHER_LDFLAGS: "$(inherited) -lhellobpn -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network -framework Foundation"
-    MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.2.1"
+    CURRENT_PROJECT_VERSION: "3"
     CODE_SIGN_ENTITLEMENTS: Shared/HelloBPN.entitlements
     SUPPORTS_MACCATALYST: NO
 targets:
@@ -33,6 +33,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         GeoGroup: "group.$(HELLOBPN_ID).geo"
         VaultGroup: "$(AppIdentifierPrefix)$(HELLOBPN_ID).keys"
+        NSLocalNetworkUsageDescription: "Доступ по локальной сети позволяет использовать HTTP и SOCKS5 с другого устройства."
         NSCameraUsageDescription: "Камера нужна для сканирования QR-кода подписки."
         CFBundleURLTypes:
           - CFBundleURLSchemes: [hello]

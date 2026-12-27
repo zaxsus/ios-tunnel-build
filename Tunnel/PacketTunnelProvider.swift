@@ -5,15 +5,23 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var generation = 0
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
+        let provided = options?["config"] as? String
         queue.async { [self] in
             generation += 1
             let attempt = generation
             do {
                 guard let proto = protocolConfiguration as? NETunnelProviderProtocol,
                       let options = proto.providerConfiguration,
-                      let id = options["id"] as? String,
-                      let server = try Vault.read().first(where: { $0.id.uuidString == id }) else {
+                      let id = options["id"] as? String else {
                     throw Issue.missing
+                }
+                let profile: String
+                if let provided { profile = provided }
+                else {
+                    guard let shared = Vault.shared else { throw Issue.missing }
+                    let saved = try JSONDecoder().decode(Server.self, from: Data(contentsOf: shared))
+                    guard saved.id.uuidString == id else { throw Issue.missing }
+                    profile = saved.config
                 }
                 let data = options["options"] as? Data ?? Data("{}".utf8)
                 let config = String(decoding: data, as: UTF8.self)
@@ -45,7 +53,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                         }
                         let fd = HelloBPNDescriptor()
                         guard fd >= 3 else { completionHandler(Issue.tunnel); return }
-                        let result = server.config.withCString { value in config.withCString { HelloBPNStart(fd, value, $0) } }
+                        let result = profile.withCString { value in config.withCString { HelloBPNStart(fd, value, $0) } }
                         completionHandler(result == 0 ? nil : Issue.core)
                     }
                 }

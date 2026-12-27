@@ -49,12 +49,10 @@ enum Device {
         var request = URLRequest(url: url, timeoutInterval: 25)
         let agent = Agent(rawValue: UserDefaults.standard.string(forKey: "agent") ?? "") ?? .hello
         request.setValue(agent.header, forHTTPHeaderField: "User-Agent")
-        if UserDefaults.standard.bool(forKey: "sendHWID") {
-            request.setValue(hwid, forHTTPHeaderField: "x-hwid")
-            request.setValue("iOS", forHTTPHeaderField: "x-device-os")
-            request.setValue(UIDevice.current.systemVersion, forHTTPHeaderField: "x-ver-os")
-            request.setValue(model, forHTTPHeaderField: "x-device-model")
-        }
+        request.setValue(hwid, forHTTPHeaderField: "x-hwid")
+        request.setValue("iOS", forHTTPHeaderField: "x-device-os")
+        request.setValue(UIDevice.current.systemVersion, forHTTPHeaderField: "x-ver-os")
+        request.setValue(model, forHTTPHeaderField: "x-device-model")
         request.setValue("text/plain, application/json, */*", forHTTPHeaderField: "Accept")
         return request
     }
@@ -96,10 +94,6 @@ final class RedirectGuard: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard let url = request.url, url.scheme == "https" else { completionHandler(nil); return }
-        var safe = request
-        if url.host != response.url?.host {
-            for field in ["x-hwid","x-device-os","x-ver-os","x-device-model"] { safe.setValue(nil, forHTTPHeaderField: field) }
-        }
-        completionHandler(safe)
+        completionHandler(request)
     }
 }

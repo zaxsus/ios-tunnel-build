@@ -1,6 +1,7 @@
 import SwiftUI
 import NetworkExtension
-import UniformTypeIdentifiers
+import PhotosUI
+import VisionKit
 
 @main struct HelloBPNApp: App {
     @AppStorage("style") var style = 1
@@ -21,7 +22,9 @@ struct Root: View {
     @State private var preview = false
     @AppStorage("button") private var button = 111
     @AppStorage("stats") private var stats = false
-    @State private var incoming = ""
+    @State private var photo: PhotosPickerItem?
+    @State private var camera = false
+    @State private var qr = false
     @State private var action: String?
     @State private var importing = false
     @State private var routingPreview = false
@@ -64,13 +67,24 @@ struct Root: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in model.refresh() }
         .onChange(of: phase) { _, p in if p == .active && model.manager != nil { model.refresh() } }
-        .sheet(isPresented: $importing, onDismiss: { incoming = "" }) { ImportSheet(model: model, input: incoming) }
+        .sheet(isPresented: $camera) {
+            Scanner { text in
+                camera = false
+                add(text)
+            }
+        }
+        .photosPicker(isPresented: $qr, selection: $photo, matching: .images)
+        .task(id: photo) {
+            guard let photo else { return }
+            do { add(try await readCode(photo)) }
+            catch { model.error = "На фото не найден QR-код." }
+            self.photo = nil
+        }
         .sheet(isPresented: $routingPreview) { RouteEditor(model: model, draft: RouteProfile()) }
         .onOpenURL { url in
             guard url.scheme == "hello" else { return }
             if url.host == "import" {
-                incoming = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value ?? ""
-                importing = true
+                if let address = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value { add(address) }
             } else if let host = url.host, ["connect","disconnect"].contains(host) { action = host }
         }
         .confirmationDialog(action == "connect" ? "Подключить VPN?" : "Отключить VPN?", isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil } }), titleVisibility: .visible) {
@@ -97,6 +111,11 @@ struct Root: View {
         }
     }
 
+    private func add(_ text: String) {
+        importing = false
+        Task { await model.add(text) }
+    }
+
     private func update(_ items: [Server]) {
         do { try model.save(items) } catch { model.error = error.localizedDescription }
     }
@@ -115,11 +134,15 @@ struct Root: View {
                         }
                         Spacer()
                         if tab != 2 {
-                            Button { importing = true } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                            Button { importing.toggle() } label: {
+                                if model.importing { ProgressView().frame(width: 44, height: 44) }
+                                else { Image(systemName: "plus").frame(width: 44, height: 44) }
+                            }.disabled(model.importing)
                                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle())
                                 .accessibilityLabel("Добавить сервер")
                         }
                     }.frame(minHeight: 70)
+                    if importing && tab != 2 { ImportSheet(paste: add, scan: { importing = false; camera = true }, gallery: { importing = false; qr = true }) }
                     content()
                 }.padding(.horizontal, 22).padding(.bottom, 25)
             }.scrollIndicators(.hidden)

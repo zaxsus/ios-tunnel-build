@@ -17,10 +17,7 @@ struct Batch: Decodable, Sendable {
             defer { session.invalidateAndCancel() }
             let (bytes, response) = try await session.bytes(for: Device.request(url), delegate: RedirectGuard())
             if let http = response as? HTTPURLResponse {
-                if http.value(forHTTPHeaderField: "x-hwid-max-devices-reached") == "true" || http.value(forHTTPHeaderField: "x-hwid-limit") == "true" { throw Issue.limit }
-                if http.value(forHTTPHeaderField: "x-hwid-not-supported") == "true" { throw Issue.hwid }
                 if !(200...299).contains(http.statusCode) { throw ImportFailure(text: "Сервер ответил HTTP \(http.statusCode). Проверьте адрес и срок подписки.") }
-                if http.mimeType == "text/html" { throw Issue.html }
             }
             guard response.url?.scheme == "https", let http = response as? HTTPURLResponse,
                   (200...299).contains(http.statusCode) else { throw Issue.download }
@@ -95,12 +92,12 @@ struct Batch: Decodable, Sendable {
     func restore() async {
         defer { busy = false }
         do {
-            servers = try Vault.read()
+            do { servers = try Vault.read() } catch { record("Не удалось открыть сохранённые серверы") }
             manager = try await NETunnelProviderManager.loadAllFromPreferences().first {
                 ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == extensionID
             }
             refresh()
-        } catch { self.error = error.localizedDescription }
+        } catch { record("Не удалось загрузить конфигурацию VPN") }
     }
 
     func refresh() {
@@ -120,7 +117,7 @@ struct Batch: Decodable, Sendable {
 
     func save(_ values: [Server]) throws {
         guard !locked else { throw Issue.busy }
-        try Vault.write(values)
+        do { try Vault.write(values) } catch { throw Issue.storage }
         servers = values
         select(current)
     }
@@ -135,6 +132,30 @@ struct Batch: Decodable, Sendable {
         }
         try save(servers.filter { $0.plan?.source != plan.source } + fresh)
         select(fresh.first { $0.id == chosen?.id } ?? fresh.first { $0.name == chosen?.name } ?? fresh.first)
+    }
+
+    var importing = false
+    func add(_ text: String) async {
+        guard !importing else { return }
+        importing = true
+        defer { importing = false }
+        do {
+            let batch = try await Batch.load(text)
+            if batch.plan != nil { try replace(batch); return }
+            guard !locked else { throw Issue.busy }
+            var known = Set(servers.map(\.config))
+            let items = batch.Items.filter { known.insert($0.Config).inserted }.map {
+                Server(name: $0.Name, kind: $0.Kind, config: $0.Config)
+            }
+            if !items.isEmpty {
+                try save(servers + items)
+                select(items.first)
+            } else if let existing = servers.first(where: { $0.config == batch.Items.first?.Config }) {
+                select(existing)
+            }
+        } catch {
+            self.error = (error as? LocalizedError)?.errorDescription ?? Issue.download.rawValue
+        }
     }
 
     func toggle(dns: String, keep: Bool) async {
@@ -175,17 +196,32 @@ struct Batch: Decodable, Sendable {
             }
             if options["LAN"] as? Bool == true && (options["Password"] as? String ?? "").isEmpty { throw Issue.input }
             proto.providerConfiguration?["options"] = try JSONSerialization.data(withJSONObject: options)
-            item.onDemandRules = [NEOnDemandRuleConnect()]
-            item.isOnDemandEnabled = defaults.bool(forKey: "demand")
+            let demand = defaults.bool(forKey: "demand")
+            if demand {
+                try Vault.storeForDemand(server)
+                let rule = NEOnDemandRuleConnect()
+                switch defaults.string(forKey: "network") {
+                case "wifi": rule.interfaceTypeMatch = .wiFi
+                case "cellular": rule.interfaceTypeMatch = .cellular
+                default: rule.interfaceTypeMatch = .any
+                }
+                item.onDemandRules = [rule]
+            } else {
+                item.onDemandRules = nil
+                Vault.clearShared()
+            }
+            item.isOnDemandEnabled = demand
             item.protocolConfiguration = proto
             item.localizedDescription = "HELLO BPN"
             item.isEnabled = true
             try await item.saveToPreferences()
             try await item.loadFromPreferences()
             manager = item
-            if item.connection.status == .disconnected { try item.connection.startVPNTunnel() }
+            if item.connection.status == .disconnected || item.connection.status == .invalid {
+                try item.connection.startVPNTunnel(options: ["config": server.config as NSString])
+            }
             refresh()
-        } catch { self.error = Issue.connection.rawValue; record(Issue.connection.rawValue) }
+        } catch { self.error = (error as? Issue ?? .connection).rawValue; record(Issue.connection.rawValue) }
     }
 
     func reset(_ operation: String) async {
@@ -199,10 +235,11 @@ struct Batch: Decodable, Sendable {
                 if let manager {
                     try await manager.removeFromPreferences()
                     self.manager = nil
+                    Vault.clearShared()
                 }
             }
             if all || operation == "Сбросить настройки туннеля" {
-                for key in ["memory","idle","tcp","sniff","stats","lan","share","password","sleep","demand","dns","route"] { defaults.removeObject(forKey: key) }
+                for key in ["memory","idle","tcp","sniff","stats","lan","share","password","sleep","demand","network","dns","route"] { defaults.removeObject(forKey: key) }
                 routes = Array(routes)
             }
             if all || operation == "Сбросить пользовательские настройки" {

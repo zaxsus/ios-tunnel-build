@@ -104,7 +104,11 @@ func configure(config string, o Options) ([]byte, error) {
 		m["outbounds"] = outs
 	}
 	if o.LAN {
-		m["inbounds"] = append(m["inbounds"].([]any), M{"protocol": "socks", "tag": "lan", "listen": "0.0.0.0", "port": 10808, "settings": M{"auth": "password", "accounts": []M{{"user": "hello", "pass": o.Password}}}})
+		accounts := []M{{"user": "hello", "pass": o.Password}}
+		m["inbounds"] = append(m["inbounds"].([]any),
+			M{"protocol": "socks", "tag": "lan", "listen": "0.0.0.0", "port": 10808, "settings": M{"auth": "password", "accounts": accounts}},
+			M{"protocol": "http", "tag": "lan-http", "listen": "0.0.0.0", "port": 10809, "settings": M{"accounts": accounts}})
+
 	}
 	return json.Marshal(m)
 }
