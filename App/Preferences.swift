@@ -102,11 +102,11 @@ struct Preferences: View {
                 Toggle("Не отключать во сне", isOn: $keep)
                 Toggle("Анализ HTTP, TLS и QUIC", isOn: $sniff)
             } footer: { Text("On Demand подключает VPN при появлении сети. Настройки применяются при следующем запуске.") }
-            Section("Xray") {
+            Section {
                 Stepper("Память · \(memory) МБ", value: $memory, in: 16...48, step: 4)
                 Stepper("Простой · \(idle) с", value: $idle, in: 30...1800, step: 30)
                 Stepper(tcp == 0 ? "TCP · без лимита" : "TCP · \(tcp)", value: $tcp, in: 0...4096, step: 64)
-            } footer: { Text("Память — ориентир для Go. TCP ограничивает число соединений TUN.") }
+            } header: { Text("Xray") } footer: { Text("Память — ориентир для Go. TCP ограничивает число соединений TUN.") }
         }.navigationTitle("Туннель")
     }
 
