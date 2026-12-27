@@ -19,6 +19,19 @@ jobs:
       - run: cd Core && go mod verify && go test ./...
       - run: bash build.sh iphoneos
       - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/Device CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R Build/Device/Build/Products/Release-iphoneos/HelloBPN.app Payload/
+          test -f Payload/HelloBPN.app/PlugIns/Tunnel.appex/Tunnel
+          test -f Payload/HelloBPN.app/HelloBPN
+          ditto -c -k --keepParent Payload HELLO-BPN-unsigned.ipa
+          unzip -tq HELLO-BPN-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelloBPN-unsigned
+          path: HELLO-BPN-unsigned.ipa
+          if-no-files-found: error
       - run: bash build.sh iphonesimulator
       - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/Derived CODE_SIGNING_ALLOWED=NO build
       - run: bash capture.sh
