@@ -1,0 +1,6 @@
+Build/
+Screens/
+*.xcodeproj/
+App/Info.plist
+Tunnel/Info.plist
+.DS_Store

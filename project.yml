@@ -1,0 +1,68 @@
+name: HelloBPN
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    HELLOBPN_ID: com.example.hellobpn
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
+    LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Build/$(PLATFORM_NAME)"
+    OTHER_LDFLAGS: "$(inherited) -lhellobpn -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network -framework Foundation"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_ENTITLEMENTS: Shared/HelloBPN.entitlements
+    SUPPORTS_MACCATALYST: NO
+targets:
+  HelloBPN:
+    type: application
+    platform: iOS
+    sources: [App, Shared/Vault.swift, Shared/Subscription.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HELLOBPN_ID)"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: HELLO BPN
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        VaultGroup: "$(AppIdentifierPrefix)$(HELLOBPN_ID).keys"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    dependencies:
+      - target: Tunnel
+        embed: true
+      - sdk: NetworkExtension.framework
+  Tunnel:
+    type: app-extension
+    platform: iOS
+    sources: [Tunnel, Shared/Vault.swift, Shared/Subscription.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HELLOBPN_ID).Tunnel"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Tunnel/Info.plist
+      properties:
+        CFBundleDisplayName: HELLO BPN Tunnel
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        VaultGroup: "$(AppIdentifierPrefix)$(HELLOBPN_ID).keys"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).PacketTunnelProvider"
+    dependencies:
+      - sdk: NetworkExtension.framework
+schemes:
+  HelloBPN:
+    build:
+      targets:
+        HelloBPN: all
+    run:
+      config: Debug
