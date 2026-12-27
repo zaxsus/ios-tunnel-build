@@ -7,6 +7,8 @@ settings:
     HELLOBPN_ID: com.example.hellobpn
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
+    ARCHS: arm64
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Build/$(PLATFORM_NAME)"
     OTHER_LDFLAGS: "$(inherited) -lhellobpn -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network -framework Foundation"
