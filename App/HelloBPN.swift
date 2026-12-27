@@ -24,6 +24,7 @@ struct Root: View {
     @State private var incoming = ""
     @State private var action: String?
     @State private var importing = false
+    @State private var routingPreview = false
     @State private var search = ""
     @State private var editing: Server?
     @State private var rename = ""
@@ -53,7 +54,9 @@ struct Root: View {
                 model.since = Date().addingTimeInterval(-1458)
                 model.busy = false
                 preview = true
-                tab = index
+                tab = index > 2 ? 0 : index
+                if index == 3 { importing = true }
+                if index == 4 { routingPreview = true }
                 return
             }
             #endif
@@ -62,6 +65,7 @@ struct Root: View {
         .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in model.refresh() }
         .onChange(of: phase) { _, p in if p == .active && model.manager != nil { model.refresh() } }
         .sheet(isPresented: $importing, onDismiss: { incoming = "" }) { ImportSheet(model: model, input: incoming) }
+        .sheet(isPresented: $routingPreview) { RouteEditor(model: model, draft: RouteProfile()) }
         .onOpenURL { url in
             guard url.scheme == "hello" else { return }
             if url.host == "import" {

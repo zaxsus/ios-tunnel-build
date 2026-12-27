@@ -89,9 +89,15 @@ struct Preferences: View {
         }
     }
 
+    @AppStorage("dns") private var dns = "1.1.1.1"
     var tunnel: some View {
         Form {
             Section {
+                NavigationLink("DNS по умолчанию") {
+                    Picker("DNS", selection: $dns) {
+                        ForEach(["1.1.1.1","9.9.9.9","8.8.8.8"], id: \.self) { Text($0) }
+                    }.pickerStyle(.inline)
+                }
                 Toggle("On Demand · первое правило", isOn: $demand)
                 Toggle("Не отключать во сне", isOn: $keep)
                 Toggle("Анализ HTTP, TLS и QUIC", isOn: $sniff)

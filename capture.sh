@@ -19,7 +19,7 @@ xcrun simctl boot "$udid" || xcrun simctl list devices booted | grep -F "$udid"
 python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1]],check=True,timeout=100)' "$udid" || sleep 5
 xcrun simctl install "$udid" Build/Derived/Build/Products/Debug-iphonesimulator/HelloBPN.app
 mkdir -p Screens
-for i in 0 1 2; do
+for i in 0 1 2 3 4; do
   SIMCTL_CHILD_HELLOBPN_PREVIEW="$i" xcrun simctl launch --terminate-running-process "$udid" com.example.hellobpn
   sleep 4
   xcrun simctl io "$udid" screenshot "Screens/$i.png"
