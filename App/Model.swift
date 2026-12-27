@@ -1,5 +1,6 @@
 import SwiftUI
 import NetworkExtension
+import UIKit
 
 struct Batch: Decodable, Sendable {
     struct Item: Decodable, Sendable { let Name, Kind, Config: String }
@@ -7,14 +8,20 @@ struct Batch: Decodable, Sendable {
     let Skipped: Int
     var plan: Subscription? = nil
 
-    static func load(_ input: String) async throws -> Batch {
+    @MainActor static func load(_ input: String) async throws -> Batch {
         var plan: Subscription?
         var source = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if source.lowercased().hasPrefix("https://"), !source.contains("\n") {
             guard let url = URL(string: source), url.host != nil else { throw Issue.download }
             let session = URLSession(configuration: .ephemeral)
             defer { session.invalidateAndCancel() }
-            let (bytes, response) = try await session.bytes(for: URLRequest(url: url, timeoutInterval: 20))
+            let (bytes, response) = try await session.bytes(for: Device.request(url), delegate: RedirectGuard())
+            if let http = response as? HTTPURLResponse {
+                if http.value(forHTTPHeaderField: "x-hwid-max-devices-reached") == "true" || http.value(forHTTPHeaderField: "x-hwid-limit") == "true" { throw Issue.limit }
+                if http.value(forHTTPHeaderField: "x-hwid-not-supported") == "true" { throw Issue.hwid }
+                if !(200...299).contains(http.statusCode) { throw ImportFailure(text: "Сервер ответил HTTP \(http.statusCode). Проверьте адрес и срок подписки.") }
+                if http.mimeType == "text/html" { throw Issue.html }
+            }
             guard response.url?.scheme == "https", let http = response as? HTTPURLResponse,
                   (200...299).contains(http.statusCode) else { throw Issue.download }
             plan = Subscription(http, source: source)
@@ -29,13 +36,40 @@ struct Batch: Decodable, Sendable {
               let result = source.withCString({ HelloBPNParse($0) }) else { throw Issue.input }
         defer { free(result) }
         var batch = try JSONDecoder().decode(Batch.self, from: Data(String(cString: result).utf8))
-        guard !batch.Items.isEmpty else { throw Issue.input }
+        guard !batch.Items.isEmpty else {
+            if source.lowercased().contains("<html") { throw Issue.html }
+            if source.isEmpty { throw Issue.empty }
+            if source.hasPrefix("{") || source.hasPrefix("[") { throw Issue.json }
+            throw Issue.input
+        }
         batch.plan = plan
         return batch
     }
 }
 
 @MainActor @Observable final class Model {
+    var routes = (try? JSONDecoder().decode([RouteProfile].self, from: UserDefaults.standard.data(forKey: "routes") ?? Data())) ?? []
+    var route: RouteProfile? { routes.first { $0.id.uuidString == UserDefaults.standard.string(forKey: "route") } }
+    var events = [String]()
+    func record(_ event: String) {
+        events.append(Date.now.formatted(date: .omitted, time: .standard) + "  " + event)
+        if events.count > 80 { events.removeFirst() }
+    }
+    func choose(_ profile: RouteProfile?) {
+        UserDefaults.standard.set(profile?.id.uuidString, forKey: "route")
+        routes = Array(routes)
+    }
+    func saveRoute(_ profile: RouteProfile) {
+        routes.removeAll { $0.id == profile.id }
+        routes.append(profile)
+        UserDefaults.standard.set(try? JSONEncoder().encode(routes), forKey: "routes")
+        choose(profile)
+    }
+    func deleteRoutes(_ indexes: IndexSet) {
+        for i in indexes { if let path = routes[i].path { try? FileManager.default.removeItem(at: path) } }
+        routes.remove(atOffsets: indexes)
+        UserDefaults.standard.set(try? JSONEncoder().encode(routes), forKey: "routes")
+    }
     var servers = [Server]()
     var selected = UserDefaults.standard.string(forKey: "selected") ?? ""
     var current: Server? { servers.first { $0.id.uuidString == selected } ?? servers.first }
@@ -73,6 +107,7 @@ struct Batch: Decodable, Sendable {
         let previous = status
         status = manager?.connection.status ?? .disconnected
         since = manager?.connection.connectedDate
+        if previous != status { record(title) }
         if status == .disconnected && previous == .connecting { error = Issue.connection.rawValue }
         if locked, let proto = manager?.protocolConfiguration as? NETunnelProviderProtocol,
            let id = proto.providerConfiguration?["id"] as? String { selected = id }
@@ -104,7 +139,16 @@ struct Batch: Decodable, Sendable {
 
     func toggle(dns: String, keep: Bool) async {
         guard !busy else { return }
-        if locked { manager?.connection.stopVPNTunnel(); return }
+        if locked {
+            do {
+                if let manager, manager.isOnDemandEnabled {
+                    manager.isOnDemandEnabled = false
+                    try await manager.saveToPreferences()
+                }
+                manager?.connection.stopVPNTunnel()
+            } catch { self.error = Issue.connection.rawValue }
+            return
+        }
         guard let server = current else { return }
         busy = true
         defer { busy = false }
@@ -115,14 +159,68 @@ struct Batch: Decodable, Sendable {
             proto.serverAddress = "HELLO BPN"
             proto.disconnectOnSleep = !keep
             proto.providerConfiguration = ["id": server.id.uuidString, "dns": dns, "lan": UserDefaults.standard.bool(forKey: "lan")]
+            let defaults = UserDefaults.standard
+            var options: [String: Any] = [
+                "Memory": defaults.object(forKey: "memory") as? Int ?? 28,
+                "Idle": defaults.object(forKey: "idle") as? Int ?? 300,
+                "TCP": defaults.integer(forKey: "tcp"),
+                "Sniff": defaults.object(forKey: "sniff") as? Bool ?? true,
+                "Stats": defaults.bool(forKey: "stats"),
+                "LAN": defaults.bool(forKey: "share"),
+                "Password": defaults.string(forKey: "password") ?? ""
+            ]
+            if let route {
+                options["Route"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(route))
+                if route.needsFiles { options["Assets"] = route.path?.path }
+            }
+            if options["LAN"] as? Bool == true && (options["Password"] as? String ?? "").isEmpty { throw Issue.input }
+            proto.providerConfiguration?["options"] = try JSONSerialization.data(withJSONObject: options)
+            item.onDemandRules = [NEOnDemandRuleConnect()]
+            item.isOnDemandEnabled = defaults.bool(forKey: "demand")
             item.protocolConfiguration = proto
             item.localizedDescription = "HELLO BPN"
             item.isEnabled = true
             try await item.saveToPreferences()
             try await item.loadFromPreferences()
             manager = item
-            try item.connection.startVPNTunnel()
+            if item.connection.status == .disconnected { try item.connection.startVPNTunnel() }
             refresh()
-        } catch { self.error = Issue.connection.rawValue }
+        } catch { self.error = Issue.connection.rawValue; record(Issue.connection.rawValue) }
     }
+
+    func reset(_ operation: String) async {
+        guard !locked else { error = Issue.busy.rawValue; return }
+        busy = true
+        defer { busy = false }
+        let all = operation == "Полный сброс приложения"
+        let defaults = UserDefaults.standard
+        do {
+            if all || operation == "Удалить конфигурацию туннеля" || operation == "Сбросить настройки туннеля" {
+                if let manager {
+                    try await manager.removeFromPreferences()
+                    self.manager = nil
+                }
+            }
+            if all || operation == "Сбросить настройки туннеля" {
+                for key in ["memory","idle","tcp","sniff","stats","lan","share","password","sleep","demand","dns","route"] { defaults.removeObject(forKey: key) }
+                routes = Array(routes)
+            }
+            if all || operation == "Сбросить пользовательские настройки" {
+                for key in ["style","text","button","showIP","motion","haptics","agent","sendHWID"] { defaults.removeObject(forKey: key) }
+            }
+            if all {
+                try Vault.write([])
+                servers = []
+                select(nil)
+                deleteRoutes(IndexSet(routes.indices))
+                events = []
+                defaults.removeObject(forKey: "hwid")
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct ImportFailure: LocalizedError {
+    let text: String
+    var errorDescription: String? { text }
 }

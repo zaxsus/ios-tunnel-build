@@ -3,8 +3,13 @@ import NetworkExtension
 import UniformTypeIdentifiers
 
 @main struct HelloBPNApp: App {
+    @AppStorage("style") var style = 1
+    @AppStorage("text") var text = 1
+    @Environment(\.dynamicTypeSize) var systemSize
     var body: some Scene {
-        WindowGroup { Root().preferredColorScheme(.dark).tint(iris) }
+        WindowGroup { Root().preferredColorScheme(style == 0 ? nil : style == 1 ? .dark : .light)
+                .dynamicTypeSize(text == 0 ? .small : text == 2 ? .xLarge : systemSize)
+                .tint(iris) }
     }
 }
 
@@ -14,6 +19,10 @@ struct Root: View {
     @AppStorage("showIP") private var showIP = false
     @State private var tab = 0
     @State private var preview = false
+    @AppStorage("button") private var button = 111
+    @AppStorage("stats") private var stats = false
+    @State private var incoming = ""
+    @State private var action: String?
     @State private var importing = false
     @State private var search = ""
     @State private var editing: Server?
@@ -30,7 +39,7 @@ struct Root: View {
         TabView(selection: $tab) {
             Tab("Главная", systemImage: "house", value: 0) { page { home } }
             Tab("Серверы", systemImage: "square.3.layers.3d", value: 1) { page { servers } }
-            Tab("Настройки", systemImage: "gearshape", value: 2) { page { settings } }
+            Tab("Настройки", systemImage: "gearshape", value: 2) { Preferences(model: model) }
         }
         .task {
             #if targetEnvironment(simulator) && DEBUG
@@ -52,7 +61,20 @@ struct Root: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in model.refresh() }
         .onChange(of: phase) { _, p in if p == .active && model.manager != nil { model.refresh() } }
-        .sheet(isPresented: $importing) { ImportSheet(model: model) }
+        .sheet(isPresented: $importing, onDismiss: { incoming = "" }) { ImportSheet(model: model, input: incoming) }
+        .onOpenURL { url in
+            guard url.scheme == "hello" else { return }
+            if url.host == "import" {
+                incoming = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value ?? ""
+                importing = true
+            } else if let host = url.host, ["connect","disconnect"].contains(host) { action = host }
+        }
+        .confirmationDialog(action == "connect" ? "Подключить VPN?" : "Отключить VPN?", isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil } }), titleVisibility: .visible) {
+            Button("Подтвердить") {
+                if action == "connect" && model.current == nil { importing = true }
+                else if (action == "connect") != model.locked { Task { await model.toggle(dns: dns, keep: keep) } }
+            }
+        }
         .alert("HELLO BPN", isPresented: Binding(get: { model.error != nil || !info.isEmpty }, set: { if !$0 { model.error = nil; info = "" } })) {
             Button("Закрыть") {}
         } message: { Text(model.error ?? info) }
@@ -111,7 +133,7 @@ struct Root: View {
                     Image(systemName: "power").font(.system(size: 41, weight: .light))
                         .foregroundStyle(model.active ? ocean : .white)
                         .shadow(color: model.active ? ocean : iris, radius: 10)
-                        .frame(width: 111, height: 111)
+                        .frame(width: CGFloat(button), height: CGFloat(button))
                 }
                 .buttonStyle(.plain).glassEffect(.regular.tint(iris.opacity(0.09)).interactive(), in: Circle())
                 .overlay(Circle().stroke(.white.opacity(0.14)).padding(-8))
@@ -127,6 +149,7 @@ struct Root: View {
                 Text(timerInterval: date...Date.distantFuture, countsDown: false, showsHours: true)
                     .monospacedDigit().multilineTextAlignment(.center).foregroundStyle(.secondary)
             } else { Text("00:00:00").monospacedDigit().foregroundStyle(.secondary) }
+            if stats && model.active { Traffic(model: model) }
             if preview {
                 Text("🇳🇱  203.0.113.42").font(.subheadline.monospacedDigit())
                 Text("До VPN  198.51.100.18").font(.caption2).foregroundStyle(.secondary)
@@ -179,38 +202,4 @@ struct Root: View {
         }
     }
 
-    private func heading(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 5)
-    }
-    private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack { content() }.padding(.horizontal).frame(minHeight: 49)
-            .background(.white.opacity(0.05), in: .rect(cornerRadius: 21))
-    }
-    @ViewBuilder private var settings: some View {
-        heading("Маршрутизация")
-        line { Toggle(isOn: $lan) { Label("Локальная сеть напрямую", systemImage: "network") } }
-        line { Toggle(isOn: $showIP) { Label("Показывать IP", systemImage: "globe") } }
-        Text("Для проверки IP используется Cloudflare.").font(.caption).foregroundStyle(.secondary)
-        heading("Подключение")
-        line {
-            Label("DNS", systemImage: "globe")
-            Spacer()
-            Picker("DNS", selection: $dns) {
-                ForEach(["1.1.1.1","9.9.9.9","8.8.8.8"], id: \.self) { Text($0) }
-            }.labelsHidden()
-        }
-        line { Toggle(isOn: $keep) { Label("Не отключать во сне", systemImage: "moon") } }
-        if model.locked && model.manager != nil { Text("Изменения вступят в силу при следующем подключении.").font(.footnote) }
-        heading("Приложение")
-        line { Toggle(isOn: $haptics) { Label("Тактильный отклик", systemImage: "iphone.radiowaves.left.and.right") } }
-        line { Toggle(isOn: $motion) { Label("Анимация кольца", systemImage: "sparkles") } }
-        heading("Информация")
-        Button { info = "Xray-core 26.12.22 · MPL 2.0\nhttps://github.com/XTLS/Xray-core" } label: {
-            line { Label("Ядро", systemImage: "cpu"); Spacer(); Text("Xray 26.12.22").font(.subheadline); Image(systemName: "chevron.right") }
-        }.buttonStyle(.plain)
-        Button { info = "Профили хранятся в связке ключей на этом устройстве. При импорте по ссылке приложение обращается к поставщику подписки. При подключении трафик и DNS зависят от выбранного профиля. Используйте доверенные серверы." } label: {
-            line { Label("Конфиденциальность", systemImage: "checkmark.shield"); Spacer(); Image(systemName: "chevron.right") }
-        }.buttonStyle(.plain)
-    }
 }

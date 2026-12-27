@@ -12,8 +12,8 @@ settings:
     SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Build/$(PLATFORM_NAME)"
     OTHER_LDFLAGS: "$(inherited) -lhellobpn -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network -framework Foundation"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
     CODE_SIGN_ENTITLEMENTS: Shared/HelloBPN.entitlements
     SUPPORTS_MACCATALYST: NO
 targets:
@@ -31,7 +31,11 @@ targets:
         CFBundleDisplayName: HELLO BPN
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        GeoGroup: "group.$(HELLOBPN_ID).geo"
         VaultGroup: "$(AppIdentifierPrefix)$(HELLOBPN_ID).keys"
+        NSCameraUsageDescription: "Камера нужна для сканирования QR-кода подписки."
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [hello]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -55,6 +59,7 @@ targets:
         CFBundleDisplayName: HELLO BPN Tunnel
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        GeoGroup: "group.$(HELLOBPN_ID).geo"
         VaultGroup: "$(AppIdentifierPrefix)$(HELLOBPN_ID).keys"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel

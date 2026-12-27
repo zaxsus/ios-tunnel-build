@@ -15,6 +15,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                       let server = try Vault.read().first(where: { $0.id.uuidString == id }) else {
                     throw Issue.missing
                 }
+                let data = options["options"] as? Data ?? Data("{}".utf8)
+                let config = String(decoding: data, as: UTF8.self)
                 let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
                 let v4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.252"])
                 v4.includedRoutes = [.default()]
@@ -43,12 +45,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                         }
                         let fd = HelloBPNDescriptor()
                         guard fd >= 3 else { completionHandler(Issue.tunnel); return }
-                        let result = server.config.withCString { HelloBPNStart(fd, $0) }
+                        let result = server.config.withCString { value in config.withCString { HelloBPNStart(fd, value, $0) } }
                         completionHandler(result == 0 ? nil : Issue.core)
                     }
                 }
             } catch { completionHandler(error) }
         }
+    }
+
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
+        guard let value = HelloBPNStats() else { completionHandler?(nil); return }
+        defer { free(value) }
+        completionHandler?(Data(String(cString: value).utf8))
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {

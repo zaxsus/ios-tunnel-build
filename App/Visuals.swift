@@ -1,12 +1,12 @@
 import SwiftUI
 
-let iris = Color(red: 0.49, green: 1, blue: 0.54)
+let iris = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.49, green: 1, blue: 0.54, alpha: 1) : UIColor(red: 0, green: 0.43, blue: 0.23, alpha: 1) })
 let ocean = Color(red: 0.05, green: 0.82, blue: 0.52)
 
 struct Backdrop: View {
     var body: some View {
         ZStack {
-            Color(red: 0.021, green: 0.044, blue: 0.035)
+            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.021, green: 0.044, blue: 0.035, alpha: 1) : UIColor.systemGroupedBackground })
             RadialGradient(colors: [iris.opacity(0.09), .clear], center: .topLeading, startRadius: 0, endRadius: 470)
             RadialGradient(colors: [ocean.opacity(0.05), .clear], center: .trailing, startRadius: 0, endRadius: 340)
         }.ignoresSafeArea()

@@ -1,4 +1,28 @@
 import SwiftUI
+import NetworkExtension
+
+struct Traffic: View {
+    let model: Model
+    @State private var values = [Int64]()
+    var body: some View {
+        Group {
+            if values.count == 2 {
+                Text("↑ " + ByteCountFormatter.string(fromByteCount: values[0], countStyle: .decimal) + "   ↓ " + ByteCountFormatter.string(fromByteCount: values[1], countStyle: .decimal))
+            } else { Text("Статистика доступна после переподключения") }
+        }.font(.caption).task {
+            while !Task.isCancelled {
+                if let session = model.manager?.connection as? NETunnelProviderSession {
+                    try? session.sendProviderMessage(Data([1])) { data in
+                        if let data, let counts = try? JSONDecoder().decode([Int64].self, from: data) {
+                            Task { @MainActor in values = counts }
+                        }
+                    }
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
 
 struct PlanCard: View {
     let plan: Subscription
@@ -24,7 +48,8 @@ struct PlanCard: View {
                     Task {
                         defer { waiting = false }
                         do {
-                            let batch = try await Batch.load(plan.source)
+                            var batch = try await Batch.load(plan.source)
+                            if plan.custom == true { batch.plan?.title = plan.title; batch.plan?.custom = true }
                             guard batch.Skipped == 0 else { throw Issue.input }
                             try model.replace(batch)
                         } catch { model.error = (error as? Issue ?? .download).rawValue }

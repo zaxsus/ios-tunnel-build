@@ -28,6 +28,19 @@ func start(fd int, config string) int {
 	engine = x
 	return 0
 }
+func counters() [2]int64 {
+	mu.Lock()
+	defer mu.Unlock()
+	var values [2]int64
+	if engine != nil {
+		for i, direction := range []string{"uplink", "downlink"} {
+			if counter := engine.Stats.GetCounter("inbound>>>tun>>>traffic>>>" + direction); counter != nil {
+				values[i] = counter.Value()
+			}
+		}
+	}
+	return values
+}
 func stop() {
 	mu.Lock()
 	defer mu.Unlock()

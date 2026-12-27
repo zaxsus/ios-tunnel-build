@@ -243,6 +243,9 @@ func profile(s string) (p Profile) {
 		if v, ok := m["remarks"].(string); ok {
 			name = v
 		}
+		if v, ok := m["remark"].(string); ok {
+			name = v
+		}
 		if m["protocol"] != nil {
 			m = M{"outbounds": []any{m}}
 		}
@@ -259,6 +262,16 @@ func profile(s string) (p Profile) {
 			return
 		}
 	}
+	for i, raw := range outs {
+		obj := raw.(M)
+		if name == "Xray" && i == 0 {
+			if settings, ok := obj["settings"].(M); ok {
+				if addr, ok := settings["address"].(string); ok {
+					name = addr
+				}
+			}
+		}
+	}
 	for _, key := range []string{"env", "geodata", "api", "metrics", "reverse", "observatory", "burstObservatory", "inbound", "inboundDetour"} {
 		delete(m, key)
 	}
@@ -269,7 +282,15 @@ func profile(s string) (p Profile) {
 		return
 	}
 	if _, e = core.LoadConfig("json", bytes.NewReader(b)); e != nil {
-		return
+		if m["routing"] == nil && m["dns"] == nil {
+			return
+		}
+		check := M{"inbounds": m["inbounds"], "outbounds": outs}
+		candidate, _ := json.Marshal(check)
+		if validate(string(candidate)) != nil {
+			return
+		}
+		kind += " · Правила требуют проверки"
 	}
 	return Profile{name, kind, string(b)}
 }
@@ -281,9 +302,9 @@ type Result struct {
 
 func parse(s string) Result {
 	r := Result{Items: []Profile{}}
-	s = strings.TrimSpace(s)
-	if !strings.Contains(s, ":") {
-		s = strings.TrimSpace(un64(s))
+	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "\ufeff"))
+	if !strings.Contains(s, ":") && !strings.HasPrefix(s, "[") {
+		s = strings.TrimSpace(un64(strings.Join(strings.Fields(s), "")))
 	}
 	lines := strings.Split(s, "\n")
 	if strings.HasPrefix(s, "{") {
@@ -294,7 +315,12 @@ func parse(s string) Result {
 		if json.Unmarshal([]byte(s), &a) == nil {
 			lines = nil
 			for _, v := range a {
-				lines = append(lines, string(v))
+				var link string
+				if json.Unmarshal(v, &link) == nil {
+					lines = append(lines, link)
+				} else {
+					lines = append(lines, string(v))
+				}
 			}
 		}
 	}

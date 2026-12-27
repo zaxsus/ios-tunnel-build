@@ -16,6 +16,7 @@ mkdir -p "$out"
   export SDKROOT="$(xcrun --sdk "$sdk" --show-sdk-path)"
   export CGO_CFLAGS="-target $triple -isysroot $SDKROOT"
   export CGO_LDFLAGS="$CGO_CFLAGS"
-  go build -mod=readonly -trimpath -buildmode=c-archive -ldflags="-s -w" -o "$out/libhellobpn.a" .
+  python3 overlay.py
+  go build -modfile=../Build/ios.mod -mod=readonly -trimpath -buildmode=c-archive -ldflags="-s -w" -o "$out/libhellobpn.a" .
 )
 xcodegen generate

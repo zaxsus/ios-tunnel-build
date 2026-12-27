@@ -12,6 +12,11 @@ struct Server: Identifiable, Codable {
 enum Issue: String, LocalizedError {
     case storage = "Нет доступа к связке ключей HelloBPN."
     case missing = "Выберите сервер заново."
+    case html = "Сервер вернул веб-страницу. Выберите HELLO BPN в User-Agent и проверьте правила Remnawave."
+    case limit = "Достигнут лимит устройств. Удалите старое устройство в панели."
+    case hwid = "Провайдер требует HWID. Включите передачу в настройках устройства."
+    case empty = "Подписка пустая. Проверьте доступные серверы в панели."
+    case json = "В JSON не найден подходящий outbound Xray. Проверьте формат и параметры транспорта."
     case input = "Не удалось прочитать профиль. Проверьте формат и параметры."
     case download = "Не удалось загрузить подписку по HTTPS."
     case busy = "Сначала отключите VPN."

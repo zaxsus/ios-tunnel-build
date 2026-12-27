@@ -2,11 +2,12 @@ import Foundation
 
 struct Subscription: Codable, Sendable {
     let source: String
-    let title: String
+    var title: String
     let announcement: String
     let used: Int64?
     let total: Int64?
     let expiry: Date?
+    var custom: Bool? = nil
     var fetched = Date.now
 
     init(_ response: HTTPURLResponse, source: String) {
