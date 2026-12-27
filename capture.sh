@@ -11,8 +11,12 @@ for runtime in sorted(devices,reverse=True):
             print(d["udid"])
             sys.exit(0)
 sys.exit("Install an iOS 26+ iPhone Simulator runtime")')
-xcodebuild -project HelloBPN.xcodeproj -scheme HelloBPN -configuration Debug -destination "id=$udid" -derivedDataPath Build/Derived CODE_SIGNING_ALLOWED=NO build
-xcrun simctl bootstatus "$udid" -b
+if [[ ! -d Build/Derived/Build/Products/Debug-iphonesimulator/HelloBPN.app ]]; then
+  xcodebuild -project HelloBPN.xcodeproj -scheme HelloBPN -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/Derived CODE_SIGNING_ALLOWED=NO build
+fi
+echo "Booting $udid"
+xcrun simctl boot "$udid" || xcrun simctl list devices booted | grep -F "$udid"
+python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","bootstatus",sys.argv[1]],check=True,timeout=100)' "$udid" || sleep 5
 xcrun simctl install "$udid" Build/Derived/Build/Products/Debug-iphonesimulator/HelloBPN.app
 mkdir -p Screens
 for i in 0 1 2; do

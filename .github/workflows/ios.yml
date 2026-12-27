@@ -5,21 +5,26 @@ permissions:
   contents: read
 jobs:
   preview:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with:
           go-version-file: Core/go.mod
           cache-dependency-path: Core/go.sum
       - run: brew install xcodegen
       - run: cd Core && go mod verify && go test ./...
-      - run: bash build.sh iphonesimulator && bash capture.sh
+      - run: bash build.sh iphoneos
+      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/Device CODE_SIGNING_ALLOWED=NO build
+      - run: bash build.sh iphonesimulator
+      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/Derived CODE_SIGNING_ALLOWED=NO build
+      - run: bash capture.sh
+        timeout-minutes: 5
       - uses: actions/upload-artifact@v4
         with:
           name: HelloBPN-Simulator
           path: Screens/*.png
           if-no-files-found: error
-      - run: bash build.sh iphoneos
-      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/Device CODE_SIGNING_ALLOWED=NO build
