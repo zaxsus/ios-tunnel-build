@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/xtls/xray-core/common/log"
 	"github.com/xtls/xray-core/core"
 	"os"
 	"runtime/debug"
@@ -21,8 +22,12 @@ func start(fd int, config string) int {
 	if os.Setenv("xray.tun.fd", strconv.Itoa(fd)) != nil {
 		return 2
 	}
+	records.Lock()
+	records.lines = nil
+	records.Unlock()
 	x, err := core.StartInstance("json", []byte(config))
 	if err != nil {
+		records.Handle(&log.GeneralMessage{Severity: log.Severity_Error, Content: err})
 		return 3
 	}
 	engine = x

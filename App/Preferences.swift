@@ -35,10 +35,7 @@ struct Preferences: View {
                 Section {
                     Toggle("Показывать IP", isOn: $showIP)
                     Toggle("Статистика", isOn: $stats)
-                    NavigationLink("Логи") {
-                        List(model.events.reversed(), id: \.self) { Text($0).font(.footnote.monospaced()) }
-                            .navigationTitle("События VPN")
-                    }
+                    NavigationLink("Журнал Xray") { XrayJournal(model: model) }
                 }
                 Section {
                     NavigationLink("Устройство и HWID") {
@@ -57,7 +54,7 @@ struct Preferences: View {
                     }
                     NavigationLink("FAQ") {
                         List {
-                            Text("Как добавить подписку?\nНажмите + и вставьте URL или JSON. Для QR выберите камеру или фото.")
+                            Text("Как добавить подписку?\nНажмите + и вставьте ссылку HELLO BPN. Для QR выберите камеру или фото.")
                             Text("Почему пришла веб-страница?\nВыберите HELLO BPN в настройках User-Agent. Проверьте правила ответа панели.")
                             Text("Как обновить подписку?\nОтключите VPN и нажмите стрелку на карточке подписки.")
                             Text("Как направить сервис через VPN?\nСоздайте профиль маршрутизации и добавьте домен в раздел «Через прокси».")
@@ -65,7 +62,7 @@ struct Preferences: View {
                     }
                     NavigationLink("О приложении") {
                         List {
-                            LabeledContent("HELLO BPN", value: "0.2.1")
+                            LabeledContent("HELLO BPN", value: "0.3.0")
                             LabeledContent("Xray-core", value: "26.12.22")
                             Text("Приложение предоставляет только инструмент для прокси. Мы не собираем личные данные. При проверке IP адрес виден Cloudflare. При загрузке подписки провайдер получает HWID, модель и версию iOS.")
                         }.navigationTitle("О приложении")
@@ -113,8 +110,21 @@ struct Preferences: View {
 
     var appearance: some View {
         Form {
-            Picker("Тема", selection: $style) { Text("Системная").tag(0); Text("Тёмная").tag(1); Text("Светлая").tag(2) }
-            Picker("Текст", selection: $text) { Text("Мелкий").tag(0); Text("Системный").tag(1); Text("Крупный").tag(2) }
+            Section {
+                HStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Button { withAnimation(.smooth) { style = i } } label: {
+                            VStack(spacing: 10) {
+                                ThemeSample(index: i, diameter: button)
+                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(style == i ? iris : .clear, lineWidth: 2))
+                                Text(["Система","Тёмная","Светлая"][i]).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                                    .foregroundStyle(style == i ? iris : .secondary)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.vertical, 6)
+            }
+            Picker("Текст", selection: $text) { Text("Мелкий").tag(0); Text("Системный").tag(1); Text("Крупный").tag(2) }.pickerStyle(.segmented)
             Stepper("Кнопка · \(button) пт", value: $button, in: 81...151, step: 10)
             Toggle("Анимация кольца", isOn: $motion)
             Toggle("Тактильный отклик", isOn: $haptics)
@@ -123,16 +133,63 @@ struct Preferences: View {
 
     var sharing: some View {
         Form {
-            Toggle("HTTP и SOCKS5 по локальной сети", isOn: $share).onChange(of: share) { _, enabled in
+            Section {
+                Toggle("Открыть доступ", isOn: $share).onChange(of: share) { _, enabled in
                 if enabled && password.isEmpty { password = UUID().uuidString }
             }
+            } footer: { Text("Переподключите VPN после изменений.") }
             if share {
-                LANAddresses()
-                LabeledContent("Имя", value: "hello")
-                Text(password).textSelection(.enabled)
-                Button("Сменить пароль") { password = UUID().uuidString }
+                Section("Прокси на iPhone") { LANAddresses() }
+                Section("На втором устройстве") {
+                    LabeledContent("Имя", value: "hello")
+                    Button("Скопировать пароль", systemImage: "doc.on.doc") { UIPasteboard.general.setItems([["public.utf8-plain-text": password]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)]) }
+                    Button("Сменить пароль", systemImage: "arrow.triangle.2.circlepath") { password = UUID().uuidString }
+                }
             }
-            Text("На втором устройстве укажите адрес iPhone, порт, имя и пароль. Подключитесь к VPN заново после изменения настроек.")
         }.navigationTitle("Доступ по LAN")
+    }
+}
+
+struct ThemeSample: View {
+    let index: Int
+    let diameter: Int
+        var body: some View {
+        let dark = index == 1 || (index == 0 && UIScreen.main.traitCollection.userInterfaceStyle == .dark)
+        let side = CGFloat(diameter) * 0.33
+        VStack(spacing: 9) {
+            Image("Smile").renderingMode(.template).resizable().scaledToFit().frame(height: 10).foregroundStyle(iris)
+            ZStack {
+                Wave(active: true, moving: false).frame(width: 72, height: 72)
+                Image(systemName: "power").font(.system(size: side * 0.44)).frame(width: side, height: side)
+                    .background(iris.opacity(0.17), in: Circle()).animation(.smooth, value: diameter)
+            }
+            Text("VPN").font(.headline).foregroundStyle(.primary)
+        }.frame(maxWidth: .infinity).padding(.vertical, 12)
+            .background(dark ? Color(red: 0.03, green: 0.09, blue: 0.07) : Color(red: 0.9, green: 0.97, blue: 0.93), in: .rect(cornerRadius: 16))
+            .environment(\.colorScheme, dark ? .dark : .light)
+    }
+}
+
+struct XrayJournal: View {
+    let model: Model
+    var body: some View {
+        ScrollView {
+            if model.journal.isEmpty {
+                ContentUnavailableView("Журнал пуст", systemImage: "terminal", description: Text("Откройте журнал при активном VPN."))
+            } else {
+                Text(verbatim: model.journal).font(.caption.monospaced()).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+            }
+        }.navigationTitle("Журнал Xray")
+            .task {
+                while !Task.isCancelled {
+                    if model.active, let session = model.manager?.connection as? NETunnelProviderSession {
+                        try? session.sendProviderMessage(Data([2])) { data in
+                            if let data { Task { @MainActor in model.journal = String(decoding: data, as: UTF8.self) } }
+                        }
+                    }
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
     }
 }

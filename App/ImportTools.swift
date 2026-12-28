@@ -34,6 +34,10 @@ struct AgentPicker: View {
 }
 
 enum Device {
+    static func accepts(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host?.lowercased() == "sub.hellobpn.space"
+            && (url.port ?? 443) == 443 && url.user == nil && url.password == nil && url.path.count > 1
+    }
     static var model: String {
         var info = utsname()
         uname(&info)
@@ -93,7 +97,7 @@ func readCode(_ item: PhotosPickerItem) async throws -> String {
 final class RedirectGuard: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, url.scheme == "https" else { completionHandler(nil); return }
+        guard let url = request.url, Device.accepts(url) else { completionHandler(nil); return }
         completionHandler(request)
     }
 }

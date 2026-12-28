@@ -3,7 +3,7 @@ import CryptoKit
 
 struct RouteProfile: Codable, Identifiable {
     var id = UUID()
-    var title = "Новый профиль"
+    var title = ""
     var global = true
     var proxy = ""
     var direct = "10.0.0.0/8\n172.16.0.0/12\n192.168.0.0/16\n127.0.0.0/8\n169.254.0.0/16\nfc00::/7\nfe80::/10\n::1/128"
@@ -87,8 +87,15 @@ struct RouteEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Профиль") { TextField("Название", text: $draft.title) }
-                Section("Геофайлы") {
+                Section {
+                    Label { TextField("Название профиля", text: $draft.title) } icon: { Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(iris) }
+                    Picker("По умолчанию", selection: $draft.global) {
+                        Text("Через прокси").tag(true)
+                        Text("Напрямую").tag(false)
+                    }.pickerStyle(.segmented)
+                } header: { Text("Основной маршрут") }
+                DisclosureGroup("Геофайлы") {
+
                     TextField("geosite.dat", text: $draft.site)
                     TextField("geoip.dat", text: $draft.ip)
                     Toggle("Оставить только выбранные категории", isOn: $draft.trim)
@@ -101,10 +108,11 @@ struct RouteEditor: View {
                         }
                     }
                     if working { ProgressView() }
-                    if !message.isEmpty { Text(message).font(.footnote) }
+
                 }.autocorrectionDisabled().textInputAutocapitalization(.never)
-                Section("Редактировать правила") {
-                    Toggle("Глобальный прокси", isOn: $draft.global)
+                if !message.isEmpty { Text(message).font(.footnote) }
+                Section("Исключения") {
+
                     NavigationLink("Через прокси") { RuleInput(title: "Через прокси", value: $draft.proxy, example: "geosite:google\ntiktok.com") }
                     NavigationLink("Напрямую") { RuleInput(title: "Напрямую", value: $draft.direct, example: "192.168.0.0/16\ngeoip:ru") }
                     NavigationLink("Блокировать") { RuleInput(title: "Блокировать", value: $draft.block, example: "geosite:category-ads-all") }
@@ -120,7 +128,7 @@ struct RouteEditor: View {
                     }
                 }
             }.disabled(working)
-            .navigationTitle("Профиль")
+            .navigationTitle(model.routes.contains { $0.id == draft.id } ? "Профиль" : "Новый профиль").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -39,37 +39,43 @@ struct PlanCard: View {
                 Spacer()
                 if let end = plan.expiry {
                     TimelineView(.periodic(from: .now, by: 60)) { stamp in
-                        let days = Int(ceil(end.timeIntervalSince(stamp.date) / 86400))
-                        Text(days > 0 ? "\(days) дн." : "Истекла").foregroundStyle(days > 0 ? iris : Color.orange)
+                        let left = max(0, Int(end.timeIntervalSince(stamp.date)))
+                        let value = left >= 86400 ? "\(left / 86400) дн. \(left / 3600 % 24) ч" : left >= 3600 ? "\(left / 3600) ч \(left / 60 % 60) мин" : left > 0 ? "\(max(1, left / 60)) мин" : "Истекла"
+                        Label(value, systemImage: "clock").font(.caption.weight(.medium)).monospacedDigit()
+                            .foregroundStyle(left > 86400 ? iris : Color.orange)
+                            .padding(.horizontal, 9).padding(.vertical, 6).background(.primary.opacity(0.06), in: Capsule())
                     }
                 }
                 Button {
                     waiting = true
                     Task {
                         defer { waiting = false }
-                        do {
-                            var batch = try await Batch.load(plan.source)
-                            if plan.custom == true { batch.plan?.title = plan.title; batch.plan?.custom = true }
-                            try model.replace(batch)
-                        } catch { model.error = (error as? Issue ?? .download).rawValue }
+                        await model.add(plan.source)
                     }
                 } label: {
                     if waiting { ProgressView() } else { Image(systemName: "arrow.clockwise").frame(width: 32, height: 32) }
                 }.disabled(waiting || model.locked).accessibilityLabel("Обновить подписку после отключения VPN")
             }
-            if let used = plan.used {
-                if let total = plan.total, total > 0 {
-                    GeometryReader { geo in
-                        Capsule().fill(.white.opacity(0.1)).overlay(alignment: .leading) {
-                            Capsule().fill(LinearGradient(colors: [iris,ocean], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: geo.size.width * min(1, Double(used)/Double(total)))
-                        }
-                    }.frame(height: 5)
-                    HStack { Text("Потрачено " + size(used)); Spacer(); Text("Осталось " + size(max(0,total-used))) }.font(.caption)
-                } else { Text("Потрачено " + size(used) + (plan.total == 0 ? " · Без лимита" : "")).font(.caption) }
+            let used = plan.used ?? 0
+            let total = plan.total ?? 0
+            let fraction = total > 0 ? min(1.0, Double(used) / Double(total)) : 0
+            HStack(alignment: .firstTextBaseline) {
+                Text(plan.used == nil ? "Нет данных" : size(used)).font(.subheadline.bold())
+                Spacer()
+                Text(total > 0 ? "из " + size(total) : plan.total == 0 ? "∞  Безлимит" : "Лимит неизвестен").font(.caption).foregroundStyle(.secondary)
+            }.monospacedDigit()
+            GeometryReader { geo in
+                Capsule().fill(.primary.opacity(0.095)).overlay(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: [ocean, iris], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width * fraction)
+                        .animation(.smooth(duration: 0.6), value: fraction)
+                }
+            }.frame(height: 8).accessibilityLabel("Расход трафика")
+            if let end = plan.expiry {
+                Text("До " + end.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
             }
             if !plan.announcement.isEmpty {
-                Button { expanded.toggle() } label: {
+                Button { withAnimation(.smooth) { expanded.toggle() } } label: {
                     Text(verbatim: plan.announcement).font(.footnote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading).lineLimit(expanded ? nil : 2)
                 }
@@ -77,7 +83,7 @@ struct PlanCard: View {
             if expanded || plan.announcement.isEmpty {
                 Text("Обновлено " + plan.fetched.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
             }
-        }.padding(.vertical, 11).panel()
+        }.padding(.vertical, 14).panel()
     }
 }
 

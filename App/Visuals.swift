@@ -6,7 +6,7 @@ let ocean = Color(red: 0.05, green: 0.82, blue: 0.52)
 struct Backdrop: View {
     var body: some View {
         ZStack {
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.021, green: 0.044, blue: 0.035, alpha: 1) : UIColor.systemGroupedBackground })
+            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.021, green: 0.044, blue: 0.035, alpha: 1) : UIColor(red: 0.951, green: 0.975, blue: 0.96, alpha: 1) })
             RadialGradient(colors: [iris.opacity(0.09), .clear], center: .topLeading, startRadius: 0, endRadius: 470)
             RadialGradient(colors: [ocean.opacity(0.05), .clear], center: .trailing, startRadius: 0, endRadius: 340)
         }.ignoresSafeArea()
@@ -37,7 +37,7 @@ struct Wave: View {
             RadialGradient(colors: [iris.opacity(0.23), .clear], center: .center, startRadius: 32, endRadius: 120)
             Canvas { context, size in
                 context.scaleBy(x: size.width / 360, y: size.height / 360)
-                let colors: [Color] = [.yellow, iris, .green, active ? ocean : iris]
+                let colors: [Color] = [iris, ocean, iris, active ? ocean : iris]
                 context.opacity = active ? 0.39 : 0.20
                 for path in Self.paths {
                     context.stroke(path, with: .linearGradient(Gradient(colors: colors),
@@ -93,7 +93,7 @@ struct ServerLabel: View {
             Badge(name: server.name)
             VStack(alignment: .leading, spacing: 4) {
                 Text(server.name).font(.headline).lineLimit(1)
-                Text([server.kind, server.plan?.title].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                Text([server.plan?.hidden == true ? nil : server.kind, server.plan?.title].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
         }.contentShape(Rectangle())
@@ -103,7 +103,7 @@ struct ServerLabel: View {
 extension View {
     func panel(_ selected: Bool = false) -> some View {
         padding(.horizontal, 17).frame(minHeight: 76)
-            .background(selected ? iris.opacity(0.11) : Color.white.opacity(0.044), in: .rect(cornerRadius: 23))
-            .overlay(RoundedRectangle(cornerRadius: 23).stroke(selected ? iris.opacity(0.43) : .white.opacity(0.06)))
+            .background(selected ? iris.opacity(0.11) : Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white.withAlphaComponent(0.05) : .white.withAlphaComponent(0.86) }), in: .rect(cornerRadius: 23))
+            .overlay(RoundedRectangle(cornerRadius: 23).stroke(selected ? iris.opacity(0.43) : .primary.opacity(0.07)))
     }
 }

@@ -22,9 +22,7 @@ struct Root: View {
     @State private var preview = false
     @AppStorage("button") private var button = 111
     @AppStorage("stats") private var stats = false
-    @State private var photo: PhotosPickerItem?
     @State private var camera = false
-    @State private var qr = false
     @State private var action: String?
     @State private var importing = false
     @State private var routingPreview = false
@@ -67,18 +65,14 @@ struct Root: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .NEVPNStatusDidChange)) { _ in model.refresh() }
         .onChange(of: phase) { _, p in if p == .active && model.manager != nil { model.refresh() } }
-        .sheet(isPresented: $camera) {
-            Scanner { text in
-                camera = false
-                add(text)
+        .sheet(isPresented: $importing) {
+            ImportSheet { address, title, hidden in
+                importing = false
+                Task { await model.add(address, name: title, hidden: hidden) }
             }
         }
-        .photosPicker(isPresented: $qr, selection: $photo, matching: .images)
-        .task(id: photo) {
-            guard let photo else { return }
-            do { add(try await readCode(photo)) }
-            catch { model.error = "На фото не найден QR-код." }
-            self.photo = nil
+        .sheet(isPresented: $camera) {
+            QRSheet { text in camera = false; add(text) }
         }
         .sheet(isPresented: $routingPreview) { RouteEditor(model: model, draft: RouteProfile()) }
         .onOpenURL { url in
@@ -134,15 +128,22 @@ struct Root: View {
                         }
                         Spacer()
                         if tab != 2 {
-                            Button { importing.toggle() } label: {
-                                if model.importing { ProgressView().frame(width: 44, height: 44) }
-                                else { Image(systemName: "plus").frame(width: 44, height: 44) }
+                            Menu {
+                                Button("URL подписки", systemImage: "link") { importing = true }
+                                Button("Вставить из буфера обмена", systemImage: "doc.on.clipboard") {
+                                    add(UIPasteboard.general.string ?? "")
+                                }
+                                Button("QR-код", systemImage: "qrcode.viewfinder") { camera = true }
+                            } label: {
+                                Group {
+                                    if model.importing { ProgressView() }
+                                    else { Image(systemName: "plus").font(.title3.weight(.medium)) }
+                                }.frame(width: 44, height: 44)
                             }.disabled(model.importing)
-                                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle())
-                                .accessibilityLabel("Добавить сервер")
+                                .glassEffect(.regular.interactive(), in: Circle())
+                                .accessibilityLabel("Добавить подписку")
                         }
                     }.frame(minHeight: 70)
-                    if importing && tab != 2 { ImportSheet(paste: add, scan: { importing = false; camera = true }, gallery: { importing = false; qr = true }) }
                     content()
                 }.padding(.horizontal, 22).padding(.bottom, 25)
             }.scrollIndicators(.hidden)
@@ -158,7 +159,7 @@ struct Root: View {
                     else { Task { await model.toggle(dns: dns, keep: keep) } }
                 } label: {
                     Image(systemName: "power").font(.system(size: 41, weight: .light))
-                        .foregroundStyle(model.active ? ocean : .white)
+                        .foregroundStyle(model.active ? ocean : .primary)
                         .shadow(color: model.active ? ocean : iris, radius: 10)
                         .frame(width: CGFloat(button), height: CGFloat(button))
                 }
@@ -170,7 +171,7 @@ struct Root: View {
             }.aspectRatio(1, contentMode: .fit).frame(maxWidth: 253)
             HStack {
                 Circle().fill(model.active ? ocean : iris).frame(width: 8, height: 8)
-                Text(model.title).font(.title2.bold())
+                Text(model.title).font(.title2.bold()).contentTransition(.opacity).animation(.smooth, value: model.title)
             }
             if model.active, let date = model.since {
                 Text(timerInterval: date...Date.distantFuture, countsDown: false, showsHours: true)
@@ -203,7 +204,19 @@ struct Root: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Поиск по серверам", text: $search)
                 if !search.isEmpty { Button("Очистить", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly) }
-            }.padding(.horizontal).frame(height: 46).background(.white.opacity(0.05), in: Capsule()).padding(.bottom, 10)
+            }.padding(.horizontal).frame(height: 46).background(.primary.opacity(0.055), in: Capsule())
+            if !model.servers.isEmpty {
+                Button {
+                    Task { await model.measure() }
+                } label: {
+                    HStack {
+                        if model.probing { ProgressView() }
+                        else { Image(systemName: "waveform.path.ecg") }
+                        Text(model.probing ? "Проверка… " + String(model.delays.count) + "/" + String(model.servers.count) : "Проверить пинг всех серверов")
+                    }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 34)
+                }.buttonStyle(.glass).disabled(model.probing)
+                Text(model.active ? "TCP через активный VPN" : "TCP · без времени DNS").font(.caption).foregroundStyle(.secondary)
+            }
             let results = model.servers.filter { search.isEmpty || ($0.name + " " + $0.kind).localizedCaseInsensitiveContains(search) }
             if results.isEmpty {
                 ContentUnavailableView(model.servers.isEmpty ? "Серверов пока нет" : "Ничего не найдено", systemImage: "network")
@@ -217,6 +230,12 @@ struct Root: View {
                         model.select(item)
                         tab = 0
                     } label: { ServerLabel(server: item) }.buttonStyle(.plain)
+                    if let ms = model.delays[item.id] {
+                        Text(ms > 0 ? "\(ms) мс" : ms == -3 ? "UDP" : ms == -1 ? "Тайм-аут" : "—")
+                            .font(.caption.monospacedDigit().weight(.medium))
+                            .foregroundStyle(ms > 0 ? iris : Color.secondary)
+                            .transition(.opacity.combined(with: .scale))
+                    }
                     Menu {
                         Button("Переименовать") { rename = item.name; editing = item }
                         Button("Удалить", role: .destructive) { deleting = item }
@@ -224,7 +243,7 @@ struct Root: View {
                         Image(systemName: selected ? "checkmark.circle.fill" : "ellipsis")
                             .font(.title3).frame(width: 44, height: 44).foregroundStyle(selected ? iris : .gray)
                     }.accessibilityLabel("Действия с сервером")
-                }.panel(selected)
+                }.panel(selected).animation(.smooth, value: model.delays[item.id])
             }
         }
     }

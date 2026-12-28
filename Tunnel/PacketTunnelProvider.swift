@@ -62,7 +62,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
-        guard let value = HelloBPNStats() else { completionHandler?(nil); return }
+        guard let value = (messageData == Data([2]) ? HelloBPNLogs() : HelloBPNStats()) else { completionHandler?(nil); return }
         defer { free(value) }
         completionHandler?(Data(String(cString: value).utf8))
     }

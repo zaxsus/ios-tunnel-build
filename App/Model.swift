@@ -1,6 +1,7 @@
 import SwiftUI
 import NetworkExtension
 import UIKit
+import UserNotifications
 
 struct Batch: Decodable, Sendable {
     struct Item: Decodable, Sendable { let Name, Kind, Config: String }
@@ -11,8 +12,10 @@ struct Batch: Decodable, Sendable {
     @MainActor static func load(_ input: String) async throws -> Batch {
         var plan: Subscription?
         var source = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if source.lowercased().hasPrefix("https://"), !source.contains("\n") {
-            guard let url = URL(string: source), url.host != nil else { throw Issue.download }
+        guard !source.contains("\n"), let url = URL(string: source), Device.accepts(url) else {
+            throw ImportFailure(text: "Ссылка не поддерживается.")
+        }
+        do {
             let session = URLSession(configuration: .ephemeral)
             defer { session.invalidateAndCancel() }
             let (bytes, response) = try await session.bytes(for: Device.request(url), delegate: RedirectGuard())
@@ -21,6 +24,9 @@ struct Batch: Decodable, Sendable {
             }
             guard response.url?.scheme == "https", let http = response as? HTTPURLResponse,
                   (200...299).contains(http.statusCode) else { throw Issue.download }
+            guard http.value(forHTTPHeaderField: "X-Hello-BPN") == "1" else {
+                throw ImportFailure(text: "Ссылка не поддерживается.")
+            }
             plan = Subscription(http, source: source)
             var data = Data()
             for try await byte in bytes {
@@ -47,10 +53,56 @@ struct Batch: Decodable, Sendable {
 @MainActor @Observable final class Model {
     var routes = (try? JSONDecoder().decode([RouteProfile].self, from: UserDefaults.standard.data(forKey: "routes") ?? Data())) ?? []
     var route: RouteProfile? { routes.first { $0.id.uuidString == UserDefaults.standard.string(forKey: "route") } }
-    var events = [String]()
-    func record(_ event: String) {
-        events.append(Date.now.formatted(date: .omitted, time: .standard) + "  " + event)
-        if events.count > 80 { events.removeFirst() }
+    var journal = ""
+    var probing = false
+    var delays = [UUID: Int]()
+    func measure() async {
+        guard !probing else { return }
+        probing = true
+        delays = [:]
+        defer { probing = false }
+        let targets = servers.map { ($0.id, $0.config) }
+        await withTaskGroup(of: (UUID, Int).self) { group in
+            var count = 0
+            for (id, config) in targets {
+                if count == 6, let (key, ms) = await group.next() {
+                    delays[key] = ms
+                    count -= 1
+                }
+                if Task.isCancelled { break }
+                group.addTask { (id, config.withCString { Int(HelloBPNProbe($0)) }) }
+                count += 1
+            }
+            for await (key, ms) in group { delays[key] = ms }
+        }
+    }
+
+    private var reminders: Task<Void, Never>?
+    func schedule() {
+        reminders?.cancel()
+        let plans = servers.compactMap(\.plan)
+        reminders = Task {
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests()
+            guard !Task.isCancelled else { return }
+            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("expiry.") })
+            var seen = Set<String>()
+            for plan in plans where seen.insert(plan.source).inserted {
+                guard let end = plan.expiry, end > .now else { continue }
+                guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+                for hours in [72, 24, 1] {
+                    let delay = end.timeIntervalSinceNow - Double(hours * 3600)
+                    guard delay > 0 else { continue }
+                    guard !Task.isCancelled else { return }
+                    let message = UNMutableNotificationContent()
+                    message.title = "Подписка скоро закончится"
+                    message.body = plan.title + " · до " + end.formatted(date: .abbreviated, time: .shortened)
+                    message.sound = .default
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+                    try? await center.add(UNNotificationRequest(identifier: "expiry.\(seen.count).\(hours)", content: message, trigger: trigger))
+                }
+            }
+        }
     }
     func choose(_ profile: RouteProfile?) {
         UserDefaults.standard.set(profile?.id.uuidString, forKey: "route")
@@ -92,19 +144,19 @@ struct Batch: Decodable, Sendable {
     func restore() async {
         defer { busy = false }
         do {
-            do { servers = try Vault.read() } catch { record("Не удалось открыть сохранённые серверы") }
+            do { servers = try Vault.read(); schedule() } catch { self.error = Issue.storage.rawValue }
             manager = try await NETunnelProviderManager.loadAllFromPreferences().first {
                 ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == extensionID
             }
             refresh()
-        } catch { record("Не удалось загрузить конфигурацию VPN") }
+        } catch { manager = nil }
     }
 
     func refresh() {
         let previous = status
         status = manager?.connection.status ?? .disconnected
         since = manager?.connection.connectedDate
-        if previous != status { record(title) }
+        if status == .connecting { journal = "" }
         if status == .disconnected && previous == .connecting { error = Issue.connection.rawValue }
         if locked, let proto = manager?.protocolConfiguration as? NETunnelProviderProtocol,
            let id = proto.providerConfiguration?["id"] as? String { selected = id }
@@ -119,6 +171,7 @@ struct Batch: Decodable, Sendable {
         guard !locked else { throw Issue.busy }
         do { try Vault.write(values) } catch { throw Issue.storage }
         servers = values
+        schedule()
         select(current)
     }
 
@@ -135,24 +188,20 @@ struct Batch: Decodable, Sendable {
     }
 
     var importing = false
-    func add(_ text: String) async {
+    func add(_ text: String, name: String = "", hidden: Bool? = nil) async {
         guard !importing else { return }
         importing = true
         defer { importing = false }
         do {
-            let batch = try await Batch.load(text)
-            if batch.plan != nil { try replace(batch); return }
-            guard !locked else { throw Issue.busy }
-            var known = Set(servers.map(\.config))
-            let items = batch.Items.filter { known.insert($0.Config).inserted }.map {
-                Server(name: $0.Name, kind: $0.Kind, config: $0.Config)
+            var batch = try await Batch.load(text)
+            let previous = servers.first { $0.plan?.source == batch.plan?.source }?.plan
+            let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty || previous?.custom == true {
+                batch.plan?.title = title.isEmpty ? (previous?.title ?? "HELLO BPN") : title
+                batch.plan?.custom = true
             }
-            if !items.isEmpty {
-                try save(servers + items)
-                select(items.first)
-            } else if let existing = servers.first(where: { $0.config == batch.Items.first?.Config }) {
-                select(existing)
-            }
+            batch.plan?.hidden = hidden ?? previous?.hidden
+            try replace(batch)
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? Issue.download.rawValue
         }
@@ -221,7 +270,7 @@ struct Batch: Decodable, Sendable {
                 try item.connection.startVPNTunnel(options: ["config": server.config as NSString])
             }
             refresh()
-        } catch { self.error = (error as? Issue ?? .connection).rawValue; record(Issue.connection.rawValue) }
+        } catch { self.error = (error as? Issue ?? .connection).rawValue }
     }
 
     func reset(_ operation: String) async {
@@ -250,7 +299,7 @@ struct Batch: Decodable, Sendable {
                 servers = []
                 select(nil)
                 deleteRoutes(IndexSet(routes.indices))
-                events = []
+                journal = ""; delays = [:]; schedule()
                 defaults.removeObject(forKey: "hwid")
             }
         } catch { self.error = error.localizedDescription }

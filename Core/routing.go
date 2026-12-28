@@ -59,6 +59,7 @@ func configure(config string, o Options) ([]byte, error) {
 	if err := json.Unmarshal([]byte(config), &m); err != nil {
 		return nil, err
 	}
+	m["log"] = M{"loglevel": "info", "access": "none", "maskAddress": "half"}
 	in := m["inbounds"].([]any)[0].(M)
 	if !o.Sniff {
 		delete(in, "sniffing")

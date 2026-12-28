@@ -8,6 +8,7 @@ struct Subscription: Codable, Sendable {
     let total: Int64?
     let expiry: Date?
     var custom: Bool? = nil
+    var hidden: Bool? = nil
     var fetched = Date.now
 
     init(_ response: HTTPURLResponse, source: String) {

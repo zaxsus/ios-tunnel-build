@@ -11,6 +11,12 @@ import "runtime/debug"
 import "strconv"
 import "path/filepath"
 
+//export HelloBPNLogs
+func HelloBPNLogs() *C.char { return C.CString(records.snapshot()) }
+
+//export HelloBPNProbe
+func HelloBPNProbe(s *C.char) C.int { return C.int(probe(C.GoString(s))) }
+
 //export HelloBPNStats
 func HelloBPNStats() *C.char {
 	b, _ := json.Marshal(counters())
