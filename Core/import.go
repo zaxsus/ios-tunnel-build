@@ -10,10 +10,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type M = map[string]any
-type Profile struct{ Name, Kind, Config string }
+type Profile struct{ Name, Kind, Config, Description string }
 
 func un64(s string) string {
 	b, _ := base64.RawStdEncoding.DecodeString(strings.NewReplacer("-", "+", "_", "/").Replace(strings.TrimRight(s, "=")))
@@ -298,6 +299,28 @@ func markedLink(s string) bool {
 	return false
 }
 
+// Remnawave appends this field after the encoded remark. Preserve literal "+" in Base64.
+func splitDescription(s string) (string, string) {
+	hash := strings.IndexByte(s, '#')
+	if hash < 0 {
+		return s, ""
+	}
+	title, data, ok := strings.Cut(s[hash+1:], "?serverDescription=")
+	if !ok {
+		return s, ""
+	}
+	clean := s[:hash+1] + title
+	raw, err := url.PathUnescape(data)
+	if err != nil || len(raw) > 4096 {
+		return clean, ""
+	}
+	decoded, err := base64.RawStdEncoding.DecodeString(strings.NewReplacer("-", "+", "_", "/").Replace(strings.TrimRight(raw, "=")))
+	if err != nil || !utf8.Valid(decoded) {
+		return clean, ""
+	}
+	return clean, strings.TrimSpace(string(decoded))
+}
+
 func profile(s string) (p Profile) {
 	defer func() {
 		if recover() != nil {
@@ -306,10 +329,22 @@ func profile(s string) (p Profile) {
 	}()
 	var m M
 	name, kind := "Xray", "JSON"
+	var description string
 	if strings.HasPrefix(s, "{") {
 		if json.Unmarshal([]byte(s), &m) != nil {
 			return
 		}
+		if meta, ok := m["meta"].(M); ok {
+			description, _ = meta["serverDescription"].(string)
+			delete(meta, "serverDescription")
+			if len(meta) == 0 {
+				delete(m, "meta")
+			}
+		}
+		if description == "" {
+			description, _ = m["serverDescription"].(string)
+		}
+		delete(m, "serverDescription")
 		if v, ok := m["remarks"].(string); ok {
 			name = v
 		}
@@ -320,6 +355,7 @@ func profile(s string) (p Profile) {
 			m = M{"outbounds": []any{m}}
 		}
 	} else {
+		s, description = splitDescription(s)
 		m, name, kind = link(s)
 	}
 	outs, ok := m["outbounds"].([]any)
@@ -363,7 +399,7 @@ func profile(s string) (p Profile) {
 		// Keep the full profile, including routing, for runtime validation.
 		// A custom routing profile can replace provider rules that need geo assets.
 	}
-	return Profile{name, kind, string(b)}
+	return Profile{Name: name, Kind: kind, Config: string(b), Description: strings.TrimSpace(description)}
 }
 
 type Result struct {

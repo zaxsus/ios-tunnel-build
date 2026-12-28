@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 struct Batch: Decodable, Sendable {
-    struct Item: Decodable, Sendable { let Name, Kind, Config: String }
+    struct Item: Decodable, Sendable { let Name, Kind, Config, Description: String }
     let Items: [Item]
     let Skipped: Int
     let Hidden: Int
@@ -189,7 +189,7 @@ struct Batch: Decodable, Sendable {
         let chosen = current
         var seen = Set<String>()
         let fresh = batch.Items.filter { seen.insert($0.Config).inserted }.map { item in
-            Server(id: old.first { $0.config == item.Config }?.id ?? UUID(), name: item.Name, kind: item.Kind, config: item.Config, plan: plan)
+            Server(id: old.first { $0.config == item.Config }?.id ?? UUID(), name: item.Name, kind: item.Kind, config: item.Config, plan: plan, serverDescription: item.Description.isEmpty ? nil : item.Description)
         }
         if fresh.isEmpty {
             if !old.isEmpty { try save(servers.filter { $0.plan?.source != plan.source }) }

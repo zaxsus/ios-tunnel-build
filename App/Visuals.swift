@@ -97,8 +97,12 @@ struct ServerLabel: View {
             }.frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: host.title).font(.headline).lineLimit(1)
+                if let description = server.serverDescription, !description.isEmpty {
+                    Text(verbatim: description).font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
                 Text([server.plan?.hidden == true ? nil : server.kind, server.plan?.title].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-            }
+            }.padding(.vertical, 10)
             Spacer()
         }.contentShape(Rectangle())
     }

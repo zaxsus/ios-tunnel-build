@@ -1,0 +1,29 @@
+{
+  "name": "HELLO BPN iOS",
+  "enabled": true,
+  "operator": "AND",
+  "conditions": [
+    {
+      "headerName": "user-agent",
+      "operator": "STARTS_WITH",
+      "caseSensitive": false,
+      "value": "HelloBPN/"
+    }
+  ],
+  "responseType": "XRAY_BASE64",
+  "responseModifications": {
+    "ignoreServeJsonAtBaseSubscription": true,
+    "headers": [
+      {
+        "key": "X-Hello-BPN",
+        "value": "1"
+      }
+    ],
+    "excludeHostsByTags": [
+      "NO_APP"
+    ],
+    "additionalExtendedClientsRegex": [
+      "^HelloBPN/"
+    ]
+  }
+}

@@ -48,3 +48,28 @@ func TestAppMarker(t *testing.T) {
 		t.Fatal("cached hosts")
 	}
 }
+
+func TestRemnawaveDescription(t *testing.T) {
+	enc := base64.StdEncoding.EncodeToString
+	title := "🇩🇪 Berlin"
+	description := "Для видео 🎬"
+	base := "trojan://secret@example.org:443#%F0%9F%87%A9%F0%9F%87%AA%20Berlin"
+	link := base + "?serverDescription=" + enc([]byte(description))
+	batch := parse(enc([]byte(link)))
+	if len(batch.Items) != 1 || batch.Items[0].Name != title || batch.Items[0].Description != description || batch.Items[0].Config != profile(base).Config {
+		t.Fatal("description or name corrupted")
+	}
+	for _, v := range []string{"", "%zz", "!!"} {
+		name, text := splitDescription(base + "?serverDescription=" + v)
+		if name != base || text != "" {
+			t.Fatal("bad metadata affected name")
+		}
+	}
+	if _, v := splitDescription(base + "?serverDescription=8J+YgA=="); v != "😀" {
+		t.Fatal("lost literal plus")
+	}
+	batch = parse(`[{"remarks":"🇩🇪 Berlin","meta":{"serverDescription":"Для видео 🎬"},"outbounds":[{"protocol":"freedom"}]}]`)
+	if len(batch.Items) != 1 || batch.Items[0].Description != description || strings.Contains(batch.Items[0].Config, "serverDescription") {
+		t.Fatal("JSON description")
+	}
+}

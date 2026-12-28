@@ -62,7 +62,7 @@ struct Preferences: View {
                     }
                     NavigationLink("О приложении") {
                         List {
-                            LabeledContent("HELLO BPN", value: "0.3.1")
+                            LabeledContent("HELLO BPN", value: "0.3.2")
                             LabeledContent("Xray-core", value: "26.12.22")
                             Text("Приложение предоставляет только инструмент для прокси. Мы не собираем личные данные. При проверке IP адрес виден Cloudflare. При загрузке подписки провайдер получает HWID, модель и версию iOS.")
                         }.navigationTitle("О приложении")

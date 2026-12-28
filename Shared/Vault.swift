@@ -7,6 +7,7 @@ struct Server: Identifiable, Codable {
     var kind: String
     let config: String
     var plan: Subscription? = nil
+    var serverDescription: String? = nil
 }
 
 enum Issue: String, LocalizedError {

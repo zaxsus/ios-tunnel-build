@@ -217,7 +217,11 @@ struct Root: View {
                 }.buttonStyle(.glass).disabled(model.probing)
                 Text(model.active ? "TCP через активный VPN" : "TCP · без времени DNS").font(.caption).foregroundStyle(.secondary)
             }
-            let results = model.servers.filter { search.isEmpty || ($0.name + " " + $0.kind).localizedCaseInsensitiveContains(search) }
+            let results = model.servers.filter { server in
+                search.isEmpty || server.name.localizedCaseInsensitiveContains(search)
+                    || server.kind.localizedCaseInsensitiveContains(search)
+                    || server.serverDescription?.localizedCaseInsensitiveContains(search) == true
+            }
             if results.isEmpty {
                 ContentUnavailableView(model.servers.isEmpty ? "Серверов пока нет" : "Ничего не найдено", systemImage: "network")
                 if model.servers.isEmpty { Button("Добавить сервер") { importing = true }.buttonStyle(.glass) }
