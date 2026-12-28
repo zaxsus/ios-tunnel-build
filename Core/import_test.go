@@ -32,3 +32,19 @@ func TestLegacy(t *testing.T) {
 		t.Fatal("legacy JSON conversion failed")
 	}
 }
+
+func TestAppMarker(t *testing.T) {
+	raw := "trojan://secret@example.org:443"
+	lines := []string{raw + "#%F0%9F%87%A9%F0%9F%87%AA%20Berlin", raw + "#Berlin%20%5Bno%20app%5D", raw + "?tag=NO_APP", raw + "#No%20Apple", raw + "?path=no-app"}
+	r := parse(base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n"))))
+	if len(r.Items) != 3 || r.Hidden != 2 || r.Items[0].Name != "🇩🇪 Berlin" {
+		t.Fatalf("subscription: %d visible, %d hidden", len(r.Items), r.Hidden)
+	}
+	r = parse(`[{"tags":["test","no app"],"outbounds":[{"protocol":"freedom"}]},{"outbounds":[{"tag":"no-app","protocol":"freedom"}]},{"remarks":"🇯🇵 Tokyo","outbounds":[{"protocol":"freedom"}]}]`)
+	if len(r.Items) != 1 || r.Hidden != 2 || r.Items[0].Name != "🇯🇵 Tokyo" {
+		t.Fatalf("JSON: %d visible, %d hidden", len(r.Items), r.Hidden)
+	}
+	if !hiddenHost("🇩🇪 Berlin [NO APP]", "{}") || hiddenHost("Tokyo", `{"routing":{"tag":"no app"}}`) {
+		t.Fatal("cached hosts")
+	}
+}

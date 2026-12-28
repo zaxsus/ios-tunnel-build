@@ -7,6 +7,7 @@ struct Batch: Decodable, Sendable {
     struct Item: Decodable, Sendable { let Name, Kind, Config: String }
     let Items: [Item]
     let Skipped: Int
+    let Hidden: Int
     var plan: Subscription? = nil
 
     @MainActor static func load(_ input: String) async throws -> Batch {
@@ -39,7 +40,7 @@ struct Batch: Decodable, Sendable {
               let result = source.withCString({ HelloBPNParse($0) }) else { throw Issue.input }
         defer { free(result) }
         var batch = try JSONDecoder().decode(Batch.self, from: Data(String(cString: result).utf8))
-        guard !batch.Items.isEmpty else {
+        guard !batch.Items.isEmpty || (batch.Hidden > 0 && batch.Skipped == 0) else {
             if source.lowercased().contains("<html") { throw Issue.html }
             if source.isEmpty { throw Issue.empty }
             if source.hasPrefix("{") || source.hasPrefix("[") { throw Issue.json }
@@ -144,7 +145,14 @@ struct Batch: Decodable, Sendable {
     func restore() async {
         defer { busy = false }
         do {
-            do { servers = try Vault.read(); schedule() } catch { self.error = Issue.storage.rawValue }
+            do {
+                servers = try Vault.read().filter { item in
+                    item.name.withCString { name in
+                        item.config.withCString { HelloBPNHidden(name, $0) == 0 }
+                    }
+                }
+                schedule()
+            } catch { self.error = Issue.storage.rawValue }
             manager = try await NETunnelProviderManager.loadAllFromPreferences().first {
                 ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == extensionID
             }
@@ -182,6 +190,10 @@ struct Batch: Decodable, Sendable {
         var seen = Set<String>()
         let fresh = batch.Items.filter { seen.insert($0.Config).inserted }.map { item in
             Server(id: old.first { $0.config == item.Config }?.id ?? UUID(), name: item.Name, kind: item.Kind, config: item.Config, plan: plan)
+        }
+        if fresh.isEmpty {
+            if !old.isEmpty { try save(servers.filter { $0.plan?.source != plan.source }) }
+            throw ImportFailure(text: "В подписке нет доступных для HELLO BPN серверов.")
         }
         try save(servers.filter { $0.plan?.source != plan.source } + fresh)
         select(fresh.first { $0.id == chosen?.id } ?? fresh.first { $0.name == chosen?.name } ?? fresh.first)

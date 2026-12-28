@@ -65,6 +65,14 @@ func HelloBPNDescriptor() C.int {
 	return C.int(found)
 }
 
+//export HelloBPNHidden
+func HelloBPNHidden(name, config *C.char) C.int {
+	if hiddenHost(C.GoString(name), C.GoString(config)) {
+		return 1
+	}
+	return 0
+}
+
 //export HelloBPNParse
 func HelloBPNParse(s *C.char) *C.char {
 	b, _ := json.Marshal(parse(C.GoString(s)))

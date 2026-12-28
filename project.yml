@@ -12,8 +12,8 @@ settings:
     SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
     LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Build/$(PLATFORM_NAME)"
     OTHER_LDFLAGS: "$(inherited) -lhellobpn -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network -framework Foundation"
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "0.3.1"
+    CURRENT_PROJECT_VERSION: "5"
     CODE_SIGN_ENTITLEMENTS: Shared/HelloBPN.entitlements
     SUPPORTS_MACCATALYST: NO
 targets:

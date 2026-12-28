@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/xtls/xray-core/core"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -228,6 +229,75 @@ func normalize(out M) bool {
 	return true
 }
 
+// Match standalone service markers only, never credentials, hostnames or routing rules.
+var appMarker = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])no[\s_-]+app($|[^\p{L}\p{N}])`)
+
+func markedFields(m M) bool {
+	for _, key := range []string{"remark", "remarks", "name", "ps", "tag", "tags"} {
+		switch v := m[key].(type) {
+		case string:
+			if appMarker.MatchString(v) {
+				return true
+			}
+		case []any:
+			for _, tag := range v {
+				if t, ok := tag.(string); ok && appMarker.MatchString(t) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func hiddenHost(name, config string) bool {
+	if appMarker.MatchString(name) {
+		return true
+	}
+	var m M
+	if json.Unmarshal([]byte(config), &m) != nil {
+		return false
+	}
+	if markedFields(m) {
+		return true
+	}
+	outs, _ := m["outbounds"].([]any)
+	if len(outs) > 0 {
+		first, _ := outs[0].(M)
+		return markedFields(first)
+	}
+	return false
+}
+
+func markedLink(s string) bool {
+	if strings.HasPrefix(s, "{") {
+		return false
+	}
+	if strings.HasPrefix(s, "vmess://") && !strings.Contains(s, "@") {
+		var v M
+		if json.Unmarshal([]byte(un64(strings.Split(s[8:], "#")[0])), &v) == nil && markedFields(v) {
+			return true
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	if appMarker.MatchString(u.Fragment) {
+		return true
+	}
+	for key, values := range u.Query() {
+		if key == "tag" || key == "tags" || key == "remark" || key == "remarks" {
+			for _, v := range values {
+				if appMarker.MatchString(v) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func profile(s string) (p Profile) {
 	defer func() {
 		if recover() != nil {
@@ -299,6 +369,7 @@ func profile(s string) (p Profile) {
 type Result struct {
 	Items   []Profile
 	Skipped int
+	Hidden  int
 }
 
 func parse(s string) Result {
@@ -334,9 +405,15 @@ func parse(s string) Result {
 			r.Skipped++
 			continue
 		}
+		if markedLink(l) {
+			r.Hidden++
+			continue
+		}
 		p := profile(l)
 		if p.Config == "" {
 			r.Skipped++
+		} else if hiddenHost(p.Name, p.Config) {
+			r.Hidden++
 		} else {
 			r.Items = append(r.Items, p)
 		}

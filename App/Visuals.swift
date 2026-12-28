@@ -57,42 +57,46 @@ struct Wave: View {
     }
 }
 
-struct Badge: View {
-    let name: String
-    var body: some View {
-        let countries = ["Нидерланды","Германия","Финляндия","Франция","Швеция","Япония"]
-        ZStack {
-            if let i = countries.firstIndex(where: { name.contains($0) }) {
-                switch i {
-                case 0, 1:
-                    VStack(spacing: 0) {
-                        (i == 0 ? Color.red : Color.black)
-                        (i == 0 ? Color.white : Color.red)
-                        (i == 0 ? Color.blue : Color.yellow)
-                    }
-                case 2, 4:
-                    let cross = i == 2 ? Color.blue : Color.yellow
-                    (i == 2 ? Color.white : Color.blue)
-                    cross.frame(height: 7)
-                    cross.frame(width: 7).offset(x: -4)
-                case 3: HStack(spacing: 0) { Color.blue; Color.white; Color.red }
-                default: Color.white; Circle().fill(.red).padding(7)
-                }
+private struct HostTitle {
+    let flag: String?
+    let title: String
+
+    init(_ raw: String) {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = name.first, first.unicodeScalars.count == 2,
+           first.unicodeScalars.allSatisfy({ (0x1F1E6...0x1F1FF).contains($0.value) }) {
+            flag = String(first)
+            let rest = String(name.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+            if rest.isEmpty {
+                let code = first.unicodeScalars.compactMap { UnicodeScalar($0.value - 0x1F1E6 + 65) }.map { String($0) }.joined()
+                title = Locale.current.localizedString(forRegionCode: code) ?? code
             } else {
-                iris.opacity(0.16)
-                Image(systemName: "globe").foregroundStyle(iris)
+                title = rest
             }
-        }.frame(width: 34, height: 34).clipShape(Circle()).accessibilityHidden(true)
+        } else {
+            let fallback = [("Нидерланды","🇳🇱"), ("Германия","🇩🇪"), ("Финляндия","🇫🇮"),
+                            ("Франция","🇫🇷"), ("Швеция","🇸🇪"), ("Япония","🇯🇵")]
+            flag = fallback.first { name.contains($0.0) }?.1
+            title = name
+        }
     }
 }
 
 struct ServerLabel: View {
     let server: Server
     var body: some View {
+        let host = HostTitle(server.name)
         HStack(spacing: 14) {
-            Badge(name: server.name)
+            Group {
+                if let flag = host.flag {
+                    Text(verbatim: flag).font(.system(size: 30))
+                } else {
+                    Image(systemName: "globe").foregroundStyle(iris)
+                        .frame(width: 34, height: 34).background(iris.opacity(0.16), in: Circle())
+                }
+            }.frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 4) {
-                Text(server.name).font(.headline).lineLimit(1)
+                Text(verbatim: host.title).font(.headline).lineLimit(1)
                 Text([server.plan?.hidden == true ? nil : server.kind, server.plan?.title].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

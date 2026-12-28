@@ -4,7 +4,7 @@ on:
 permissions:
   contents: read
 jobs:
-  preview:
+  device:
     runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -36,13 +36,4 @@ jobs:
         with:
           name: HelloBPN-unsigned
           path: HELLO-BPN-unsigned.ipa
-          if-no-files-found: error
-      - run: bash build.sh iphonesimulator
-      - run: xcodebuild -scheme HelloBPN -project HelloBPN.xcodeproj -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/Derived CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 build
-      - run: bash capture.sh
-        timeout-minutes: 10
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HelloBPN-Simulator
-          path: Screens/*.png
           if-no-files-found: error
